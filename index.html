@@ -54,7 +54,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- 瑞士戶外儀表板客製化樣式 -->
-  <link rel="stylesheet" href="css/style.css?v=20261201_v2">
+  <link rel="stylesheet" href="css/style.css?v=20261201_v3">
 </head>
 <body class="bg-[#0B0C0E] text-[#F5F6F8] min-h-screen flex flex-col font-sans select-none antialiased">
 
@@ -1168,9 +1168,9 @@
       <div class="space-y-1.5">
         <label class="telemetry-label block">常用快捷跑步片語</label>
         <div class="grid grid-cols-2 gap-2 text-xs font-bold">
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="大家加油！最後衝刺！" data-type="cheer">
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="大家加油！" data-type="cheer">
             <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-bolt" /></svg>
-            <span class="truncate">加油衝刺</span>
+            <span class="truncate">加油</span>
           </button>
           <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="等我一下！放慢配速" data-type="wait">
             <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-hand-stop" /></svg>
@@ -1180,7 +1180,7 @@
             <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-droplet" /></svg>
             <span class="truncate">補給站見</span>
           </button>
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 border border-[#F59E0B]/45 text-[#FBBF24] flex items-center gap-2 transition active:scale-95 text-left" data-shout="注意前方路況，小心紅燈！" data-type="warning">
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 border border-[#F59E0B]/45 text-[#FBBF24] flex items-center gap-2 transition active:scale-95 text-left" data-shout="注意前方路況" data-type="warning">
             <svg class="w-4 h-4 text-[#FBBF24] flex-shrink-0" aria-hidden="true"><use href="#ic-alert-triangle" /></svg>
             <span class="truncate">注意路況</span>
           </button>
@@ -1188,9 +1188,9 @@
             <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-refresh" /></svg>
             <span class="truncate">準備折返</span>
           </button>
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#EF4444]/16 hover:bg-[#EF4444]/25 border border-[#EF4444]/65 text-[#FCA5A5] font-extrabold flex items-center gap-2 transition active:scale-95 text-left" data-shout="需要協助！我抽筋了！" data-type="sos">
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#EF4444]/16 hover:bg-[#EF4444]/25 border border-[#EF4444]/65 text-[#FCA5A5] font-extrabold flex items-center gap-2 transition active:scale-95 text-left" data-shout="需要協助！" data-type="sos">
             <svg class="w-4 h-4 text-[#F87171] flex-shrink-0" aria-hidden="true"><use href="#ic-sos" /></svg>
-            <span class="truncate">抽筋求助</span>
+            <span class="truncate">求助</span>
           </button>
         </div>
       </div>
@@ -1219,6 +1219,6 @@
   <div id="toast-container" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
 
   <!-- 載入核心模組 (含快取破除參數) -->
-  <script type="module" src="js/app.js?v=20261201_v2"></script>
+  <script type="module" src="js/app.js?v=20261201_v3"></script>
 </body>
 </html>

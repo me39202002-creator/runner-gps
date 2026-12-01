@@ -13,8 +13,8 @@ export const QUICK_SHOUT_TEMPLATES = [
   {
     id: 'cheer',
     icon: '🏃‍♂️',
-    label: '加油衝刺',
-    text: '大家加油！最後衝刺！',
+    label: '加油',
+    text: '大家加油！',
     color: 'teal',
     bgClass: 'bg-teal-500/15 hover:bg-teal-500/25 border-teal-500/40 text-teal-300'
   },
@@ -38,7 +38,7 @@ export const QUICK_SHOUT_TEMPLATES = [
     id: 'warning',
     icon: '⚠️',
     label: '注意路況',
-    text: '注意前方路況，小心紅燈！',
+    text: '注意前方路況',
     color: 'rose',
     bgClass: 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
   },
@@ -53,21 +53,21 @@ export const QUICK_SHOUT_TEMPLATES = [
   {
     id: 'sos',
     icon: '🆘',
-    label: '抽筋求助',
-    text: '需要協助！我抽筋了！',
+    label: '求助',
+    text: '需要協助！',
     color: 'rose',
     bgClass: 'bg-rose-600/25 hover:bg-rose-600/40 border-rose-500 text-rose-200'
   }
 ];
 
 export const PRESET_AUDIO_CONFIG = [
-  { id: 'cheer', keywords: ['加油', '衝刺'], file: 'audio/shout_cheer.mp3', text: '大家加油！最後衝刺！' },
+  { id: 'test', keywords: ['測試', '試聽'], file: 'audio/test_speech.mp3', text: '語音廣播測試，大家加油！' },
+  { id: 'cheer', keywords: ['大家加油', '加油'], file: 'audio/shout_cheer.mp3', text: '大家加油！' },
   { id: 'wait', keywords: ['等我', '放慢'], file: 'audio/shout_wait.mp3', text: '等我一下！放慢配速' },
   { id: 'supply', keywords: ['補給'], file: 'audio/shout_supply.mp3', text: '我在補給站等大家' },
-  { id: 'warning', keywords: ['路況', '紅燈', '小心'], file: 'audio/shout_warning.mp3', text: '注意前方路況，小心紅燈！' },
+  { id: 'warning', keywords: ['前方路況', '注意路況', '路況'], file: 'audio/shout_warning.mp3', text: '注意前方路況' },
   { id: 'turnaround', keywords: ['折返'], file: 'audio/shout_turnaround.mp3', text: '即將抵達折返點！' },
-  { id: 'sos', keywords: ['抽筋', '協助', '求助'], file: 'audio/shout_sos.mp3', text: '需要協助！我抽筋了！' },
-  { id: 'test', keywords: ['測試', '試聽'], file: 'audio/test_speech.mp3', text: '語音廣播測試，大家加油！' }
+  { id: 'sos', keywords: ['需要協助', '協助', '求助'], file: 'audio/shout_sos.mp3', text: '需要協助！' }
 ];
 
 class SpeechService {
