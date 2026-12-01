@@ -80,6 +80,7 @@ class MapRenderer {
     this.selfRunnerId = null;
     this.activeInfoWindow = null;
     this.onQuickShoutCallback = null;
+    this.currentMapType = 'roadmap';
   }
 
   setOnQuickShout(callback) {
@@ -134,7 +135,7 @@ class MapRenderer {
     this.map = new google.maps.Map(container, {
       center: { lat: defaultCenter.lat, lng: defaultCenter.lng },
       zoom: defaultCenter.zoom,
-      mapTypeId: google.maps.MapTypeId.ROADMAP,
+      mapTypeId: this.currentMapType === 'satellite' ? google.maps.MapTypeId.HYBRID : google.maps.MapTypeId.ROADMAP,
       styles: DARK_MAP_STYLES,
       fullscreenControl: false,
       streetViewControl: false,
@@ -282,9 +283,12 @@ class MapRenderer {
    * 更新或繪製跑友標記與軌跡
    */
   updateRunner(runnerId, runnerData, isSelf = false) {
-    if (!this.map || !runnerData || runnerData.lat == null || runnerData.lng == null) return;
+    if (!this.map || !window.google || !window.google.maps || !runnerData) return;
+    const lat = Number(runnerData.lat);
+    const lng = Number(runnerData.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
-    const pos = new google.maps.LatLng(runnerData.lat, runnerData.lng);
+    const pos = new google.maps.LatLng(lat, lng);
     const color = runnerData.color || '#FF5E1A';
     const avatar = runnerData.avatar || '🏃‍♂️';
     const isOnline = runnerData.isOnline !== false;
@@ -313,15 +317,8 @@ class MapRenderer {
         content: this.createSafeInfoWindowContent(runnerData, isSelf)
       });
 
-      marker.addListener('click', () => {
-        if (this.activeInfoWindow) this.activeInfoWindow.close();
-        infoWindow.setContent(this.createSafeInfoWindowContent(runnerData, isSelf));
-        infoWindow.open(this.map, marker);
-        this.activeInfoWindow = infoWindow;
-      });
-
       let accuracyCircle = null;
-      if (isSelf && runnerData.accuracy) {
+      if (isSelf && Number.isFinite(Number(runnerData.accuracy))) {
         accuracyCircle = new google.maps.Circle({
           strokeColor: color,
           strokeOpacity: 0.45,
@@ -330,13 +327,35 @@ class MapRenderer {
           fillOpacity: 0.1,
           map: this.map,
           center: pos,
-          radius: runnerData.accuracy
+          radius: Number(runnerData.accuracy)
         });
       }
 
-      runnerObj = { marker, polyline, infoWindow, accuracyCircle, lastPos: pos, shoutOverlay: null, shoutTimer: null };
+      runnerObj = {
+        marker,
+        polyline,
+        infoWindow,
+        accuracyCircle,
+        lastPos: pos,
+        latestData: { ...runnerData },
+        isSelf: !!isSelf,
+        shoutOverlay: null,
+        shoutTimer: null
+      };
+
+      // 總是從 runnerObj.latestData 重建 InfoWindow，修復閉包讀取過期配速/電量問題
+      marker.addListener('click', () => {
+        if (this.activeInfoWindow) this.activeInfoWindow.close();
+        infoWindow.setContent(this.createSafeInfoWindowContent(runnerObj.latestData, runnerObj.isSelf));
+        infoWindow.open(this.map, marker);
+        this.activeInfoWindow = infoWindow;
+      });
+
       this.runners.set(runnerId, runnerObj);
     } else {
+      runnerObj.latestData = { ...runnerData };
+      runnerObj.isSelf = !!isSelf;
+      runnerObj.marker.setTitle(runnerData.name || '跑友');
       runnerObj.marker.setPosition(pos);
       runnerObj.marker.setIcon(this.generateMarkerIcon(color, avatar, isOnline, isSelf));
 
@@ -348,8 +367,8 @@ class MapRenderer {
 
       if (runnerObj.accuracyCircle) {
         runnerObj.accuracyCircle.setCenter(pos);
-        if (runnerData.accuracy) {
-          runnerObj.accuracyCircle.setRadius(runnerData.accuracy);
+        if (Number.isFinite(Number(runnerData.accuracy))) {
+          runnerObj.accuracyCircle.setRadius(Number(runnerData.accuracy));
         }
       }
 
@@ -466,13 +485,17 @@ class MapRenderer {
   }
 
   panTo(lat, lng, zoom = null) {
-    if (!this.map) return;
-    this.map.panTo(new google.maps.LatLng(lat, lng));
+    if (!this.map || !window.google || !window.google.maps) return false;
+    const safeLat = Number(lat);
+    const safeLng = Number(lng);
+    if (!Number.isFinite(safeLat) || !Number.isFinite(safeLng)) return false;
+    this.map.panTo(new google.maps.LatLng(safeLat, safeLng));
     if (zoom) this.map.setZoom(zoom);
+    return true;
   }
 
   focusRunner(runnerId) {
-    if (!this.map) return false;
+    if (!this.map || !window.google || !window.google.maps) return false;
     const runnerObj = this.runners.get(runnerId);
     if (!runnerObj || !runnerObj.marker) return false;
 
@@ -484,6 +507,9 @@ class MapRenderer {
 
     if (runnerObj.infoWindow) {
       if (this.activeInfoWindow) this.activeInfoWindow.close();
+      if (runnerObj.latestData) {
+        runnerObj.infoWindow.setContent(this.createSafeInfoWindowContent(runnerObj.latestData, runnerObj.isSelf));
+      }
       runnerObj.infoWindow.open(this.map, runnerObj.marker);
       this.activeInfoWindow = runnerObj.infoWindow;
     }
@@ -499,7 +525,9 @@ class MapRenderer {
   }
 
   fitAllRunners() {
-    if (!this.map || this.runners.size === 0) return;
+    if (!this.map || !window.google || !window.google.maps || this.runners.size === 0) {
+      return { count: 0, applied: false };
+    }
     const bounds = new google.maps.LatLngBounds();
     let count = 0;
     this.runners.forEach((r) => {
@@ -512,19 +540,25 @@ class MapRenderer {
     if (count === 1) {
       this.map.panTo(bounds.getCenter());
       this.map.setZoom(16);
+      return { count: 1, applied: true };
     } else if (count > 1) {
       this.map.fitBounds(bounds, 50);
+      return { count, applied: true };
     }
+    return { count: 0, applied: false };
   }
 
   setMapType(type) {
-    if (!this.map) return;
-    if (type === 'satellite' || type === 'hybrid') {
+    const normalized = (type === 'satellite' || type === 'hybrid') ? 'satellite' : 'roadmap';
+    this.currentMapType = normalized;
+    if (!this.map || !window.google || !window.google.maps) return normalized;
+    if (normalized === 'satellite') {
       this.map.setMapTypeId(google.maps.MapTypeId.HYBRID);
     } else {
       this.map.setMapTypeId(google.maps.MapTypeId.ROADMAP);
       this.map.setOptions({ styles: DARK_MAP_STYLES });
     }
+    return normalized;
   }
 }
 

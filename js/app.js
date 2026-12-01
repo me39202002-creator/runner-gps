@@ -43,6 +43,13 @@ class App {
     this.offlineSweepTimer = null;
     this.lastProcessedShouts = new Map(); // 追蹤各跑友最後處理之喊話時間
     this.shoutTargetRunnerId = null;       // 當前指定喊話目標跑友 (null 為全隊)
+    this.shoutTargetRunnerName = null;     // 當前指定喊話目標暱稱
+    this.draftNicknameProfile = null;      // 暱稱彈窗草稿，取消不污染個人資料
+    this.draftSettingsProfile = null;      // 設定彈窗草稿，取消不污染個人資料
+    this.mockDataCache = null;             // mock_squad_data.json 快取
+    this.isDemoMode = false;               // 模擬小隊/邊界驗證模式狀態
+    this.currentDemoScenario = null;       // 'multiRunner' | 'soloBoundary'
+    this.demoAsTeammate = false;           // 模擬模式是否以隊友身分檢視
   }
 
   async init() {
@@ -56,7 +63,7 @@ class App {
 
     // 初始化電量服務與地圖快捷喊話
     batteryService.init().then(() => {
-      if (this.selfRunner) {
+      if (this.selfRunner && !this.isDemoMode) {
         this.selfRunner.battery = batteryService.level;
         uiController.updateSelfStrip(this.selfRunner);
       }
@@ -99,17 +106,105 @@ class App {
 
     this.loadSavedProfile(!!safeUrlRoom && safeUrlRoom !== 'RUN-888');
 
+    // 檢查是否剛完成清除快取並重整，顯示保留個人暱稱確認 Toast
+    try {
+      if (sessionStorage.getItem('runner_gps_just_cleared_cache') === '1') {
+        sessionStorage.removeItem('runner_gps_just_cleared_cache');
+        setTimeout(() => {
+          uiController.showToast(`快取已清除，已保留個人暱稱「${this.selfRunner.name}」`, 'success');
+        }, 250);
+      }
+    } catch (e) {
+      // ignore storage errors
+    }
+
     uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
     uiController.setSelfRunnerId(this.selfRunner.id);
     mapRenderer.setSelfRunnerId(this.selfRunner.id);
     chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
 
+    // 支援 URL 參數直接進入模擬驗證場景 (?demo=squad | solo | teammate | protected)
+    const demoParam = (getSafeURLParam('demo') || '').toLowerCase();
+    if (['squad', 'solo', 'teammate', 'protected'].includes(demoParam)) {
+      await this.initMapOnlySafely();
+      if (demoParam === 'solo') {
+        await this.applyDemoScenario('soloBoundary', { asTeammate: false });
+      } else if (demoParam === 'teammate') {
+        await this.applyDemoScenario('multiRunner', { asTeammate: true });
+      } else if (demoParam === 'protected') {
+        await this.applyDemoScenario('multiRunner', { asTeammate: false });
+        await this.openDemoProtectedRoom();
+      } else {
+        await this.applyDemoScenario('multiRunner', { asTeammate: false });
+      }
+      return;
+    }
+
     // 若使用者曾退出或被踢出，開啟設定彈窗供確認新小隊設定
     if (needExplicitJoin) {
+      this.draftSettingsProfile = {
+        avatar: this.selfRunner.avatar,
+        color: this.selfRunner.color
+      };
       uiController.openCaptainSettingsModal(this.roomName, this.roomId, this.roomPassword, this.selfRunner, true);
       uiController.showToast(`已為您生成新代碼 [${this.roomId}]，暱稱「${this.selfRunner.name}」已直接套用！`, 'info');
     }
     await this.startServices();
+  }
+
+  /**
+   * 僅初始化地圖（供模擬場景使用，不連線 Firebase 也不啟動自動覆蓋）
+   */
+  async initMapOnlySafely() {
+    try {
+      await mapRenderer.loadGoogleMaps(this.config.googleMapsApiKey);
+      mapRenderer.initMap('map', this.config.mapDefaults);
+    } catch (err) {
+      console.warn('[App] 模擬模式地圖初始化降級:', err?.message || err);
+    }
+  }
+
+  /**
+   * 統一刷新排行榜（確保 focus / kick / shout / captainId 參數永不遺漏）
+   */
+  refreshLeaderboardUI() {
+    uiController.refreshDashboard(
+      (id, r) => this.handleFocusRunner(id, r),
+      (id, r) => this.handleKickRunner(id, r),
+      !!this.selfRunner?.isCaptain,
+      this.captainId,
+      (id, r) => this.openShoutForRunner(id, r)
+    );
+  }
+
+  /**
+   * 安全複製文字至剪貼簿（含不支援 Clipboard API 或無權限之降級備援）
+   */
+  async copyTextSafe(text) {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {
+      // fallback below
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', 'readonly');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
   }
 
   /**
@@ -249,19 +344,26 @@ class App {
       el.btnConfirmJoin.addEventListener('click', () => this.handleConfirmJoin());
     }
 
-    // 自訂跑友暱稱彈窗開關與選擇
+    // 自訂跑友暱稱彈窗開關與選擇（採用草稿隔離，未按儲存不污染個人資料）
+    const openNicknameWithDraft = () => {
+      this.draftNicknameProfile = {
+        avatar: this.selfRunner.avatar,
+        color: this.selfRunner.color
+      };
+      uiController.openNicknameModal(this.selfRunner.name, this.selfRunner.avatar, this.selfRunner.color);
+    };
+
     if (el.btnEditMyNickname) {
-      el.btnEditMyNickname.addEventListener('click', () => {
-        uiController.openNicknameModal(this.selfRunner.name, this.selfRunner.avatar, this.selfRunner.color);
-      });
+      el.btnEditMyNickname.addEventListener('click', openNicknameWithDraft);
     }
     if (el.btnCloseNicknameModal) {
       el.btnCloseNicknameModal.addEventListener('click', () => {
+        this.draftNicknameProfile = null;
         uiController.closeNicknameModal();
       });
     }
 
-    // 暱稱彈窗內選頭像
+    // 暱稱彈窗內選頭像（僅寫入草稿）
     if (el.nicknameAvatarSelector) {
       el.nicknameAvatarSelector.addEventListener('click', (e) => {
         const btn = e.target.closest('.avatar-opt');
@@ -272,11 +374,14 @@ class App {
         });
         btn.classList.add(...avatarActiveCls);
         btn.classList.remove('border-transparent');
-        this.selfRunner.avatar = btn.dataset.avatar || '🏃‍♂️';
+        if (!this.draftNicknameProfile) {
+          this.draftNicknameProfile = { avatar: this.selfRunner.avatar, color: this.selfRunner.color };
+        }
+        this.draftNicknameProfile.avatar = btn.dataset.avatar || '🏃‍♂️';
       });
     }
 
-    // 暱稱彈窗內選顏色
+    // 暱稱彈窗內選顏色（僅寫入草稿）
     if (el.nicknameColorSelector) {
       el.nicknameColorSelector.addEventListener('click', (e) => {
         const btn = e.target.closest('.color-opt');
@@ -285,7 +390,10 @@ class App {
           b.classList.remove(...colorActiveCls);
         });
         btn.classList.add(...colorActiveCls);
-        this.selfRunner.color = sanitizeColor(btn.dataset.color, '#FF5E1A');
+        if (!this.draftNicknameProfile) {
+          this.draftNicknameProfile = { avatar: this.selfRunner.avatar, color: this.selfRunner.color };
+        }
+        this.draftNicknameProfile.color = sanitizeColor(btn.dataset.color, '#FF5E1A');
       });
     }
 
@@ -320,11 +428,15 @@ class App {
       el.btnCopyInviteLink.addEventListener('click', () => this.copyInviteUrl());
     }
 
-    // 複製房間號碼
+    // 複製房間號碼（安全剪貼簿備援）
     if (el.btnCopyRoom) {
-      el.btnCopyRoom.addEventListener('click', () => {
-        navigator.clipboard.writeText(this.roomId);
-        uiController.showToast(`已複製房間代碼: ${this.roomId}`, 'success');
+      el.btnCopyRoom.addEventListener('click', async () => {
+        const ok = await this.copyTextSafe(this.roomId);
+        if (ok) {
+          uiController.showToast(`已複製房間代碼: ${this.roomId}`, 'success');
+        } else {
+          uiController.showToast(`請手動複製房間代碼: ${this.roomId}`, 'info');
+        }
       });
     }
 
@@ -336,23 +448,23 @@ class App {
     }
 
     // 點擊跑者名稱或頭像即可自訂個人暱稱與代表色 (下次直接套用)
-    const openNicknameQuickModal = () => {
-      uiController.openNicknameModal(this.selfRunner.name, this.selfRunner.avatar, this.selfRunner.color);
-    };
-
     if (el.stripRunnerName) {
       el.stripRunnerName.style.cursor = 'pointer';
       el.stripRunnerName.title = '點擊修改個人暱稱 (儲存後下次直接套用)';
-      el.stripRunnerName.addEventListener('click', openNicknameQuickModal);
+      el.stripRunnerName.addEventListener('click', openNicknameWithDraft);
     }
     if (el.stripRunnerAvatar) {
       el.stripRunnerAvatar.style.cursor = 'pointer';
       el.stripRunnerAvatar.title = '點擊修改個人頭像與暱稱';
-      el.stripRunnerAvatar.addEventListener('click', openNicknameQuickModal);
+      el.stripRunnerAvatar.addEventListener('click', openNicknameWithDraft);
     }
 
     // 系統與小隊綜合設定彈窗
     const openSettingsModal = (focusField = null) => {
+      this.draftSettingsProfile = {
+        avatar: this.selfRunner.avatar,
+        color: this.selfRunner.color
+      };
       uiController.openCaptainSettingsModal(
         this.roomName,
         this.roomId,
@@ -399,6 +511,7 @@ class App {
     }
     if (el.btnCloseCaptainSettings) {
       el.btnCloseCaptainSettings.addEventListener('click', () => {
+        this.draftSettingsProfile = null;
         uiController.closeCaptainSettingsModal();
       });
     }
@@ -417,7 +530,7 @@ class App {
       el.btnSettingsSaveProfile.addEventListener('click', () => this.handleSaveSettingsRunnerProfile());
     }
 
-    // 設定彈窗內的頭像與代表色點擊
+    // 設定彈窗內的頭像與代表色點擊（僅寫入草稿）
     if (el.settingsAvatarSelector) {
       el.settingsAvatarSelector.addEventListener('click', (e) => {
         const btn = e.target.closest('.avatar-opt');
@@ -428,7 +541,10 @@ class App {
         });
         btn.classList.add(...avatarActiveCls);
         btn.classList.remove('border-transparent');
-        this.selfRunner.avatar = btn.dataset.avatar || '🏃‍♂️';
+        if (!this.draftSettingsProfile) {
+          this.draftSettingsProfile = { avatar: this.selfRunner.avatar, color: this.selfRunner.color };
+        }
+        this.draftSettingsProfile.avatar = btn.dataset.avatar || '🏃‍♂️';
       });
     }
     if (el.settingsColorSelector) {
@@ -439,7 +555,33 @@ class App {
           b.classList.remove(...colorActiveCls);
         });
         btn.classList.add(...colorActiveCls);
-        this.selfRunner.color = sanitizeColor(btn.dataset.color, '#FF5E1A');
+        if (!this.draftSettingsProfile) {
+          this.draftSettingsProfile = { avatar: this.selfRunner.avatar, color: this.selfRunner.color };
+        }
+        this.draftSettingsProfile.color = sanitizeColor(btn.dataset.color, '#FF5E1A');
+      });
+    }
+
+    // 模擬測試與離線展示快速入口（讀取 mock_squad_data.json）
+    if (el.btnDemoLoadSquad) {
+      el.btnDemoLoadSquad.addEventListener('click', () => {
+        this.applyDemoScenario('multiRunner', { asTeammate: false });
+      });
+    }
+    if (el.btnDemoLoadSolo) {
+      el.btnDemoLoadSolo.addEventListener('click', () => {
+        this.applyDemoScenario('soloBoundary', { asTeammate: false });
+      });
+    }
+    if (el.btnDemoTestProtected) {
+      el.btnDemoTestProtected.addEventListener('click', () => {
+        uiController.closeCaptainSettingsModal();
+        this.openDemoProtectedRoom();
+      });
+    }
+    if (el.btnDemoToggleRole) {
+      el.btnDemoToggleRole.addEventListener('click', () => {
+        this.toggleDemoRole();
       });
     }
 
@@ -473,15 +615,39 @@ class App {
       });
     }
 
-    // 口袋黑屏模式開關
+    // 口袋黑屏模式開關（同時支援行動端雙點解鎖、單擊微提示與桌機 dblclick）
     if (el.btnPocketMode) {
       el.btnPocketMode.addEventListener('click', () => {
         uiController.togglePocketMode(true);
       });
     }
     if (el.pocketBlackScreen) {
-      el.pocketBlackScreen.addEventListener('dblclick', () => {
+      let lastPocketTapAt = 0;
+      let justUnlockedAt = 0;
+
+      const handlePocketUnlock = () => {
+        const now = Date.now();
+        if (now - justUnlockedAt < 450) return;
+        justUnlockedAt = now;
+        lastPocketTapAt = 0;
         uiController.togglePocketMode(false);
+      };
+
+      el.pocketBlackScreen.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        handlePocketUnlock();
+      });
+
+      el.pocketBlackScreen.addEventListener('pointerup', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const now = Date.now();
+        if (now - lastPocketTapAt > 0 && now - lastPocketTapAt <= 420) {
+          e.preventDefault();
+          handlePocketUnlock();
+        } else {
+          lastPocketTapAt = now;
+          uiController.triggerPocketSingleTapHint();
+        }
       });
     }
 
@@ -489,21 +655,39 @@ class App {
     if (el.btnMapRoadmap && el.btnMapSatellite) {
       el.btnMapRoadmap.addEventListener('click', () => {
         mapRenderer.setMapType('roadmap');
-        el.btnMapRoadmap.className = 'px-2.5 py-1 rounded-[8px] bg-[#F5F6F8] text-[#0B0C0E] font-bold transition';
-        el.btnMapSatellite.className = 'px-2.5 py-1 rounded-[8px] text-[#A4ABB8] hover:text-[#F5F6F8] transition';
+        uiController.setMapTypeUI('roadmap');
+        uiController.showToast('已切換為「市區地圖」模式', 'info');
       });
       el.btnMapSatellite.addEventListener('click', () => {
         mapRenderer.setMapType('satellite');
-        el.btnMapSatellite.className = 'px-2.5 py-1 rounded-[8px] bg-[#F5F6F8] text-[#0B0C0E] font-bold transition';
-        el.btnMapRoadmap.className = 'px-2.5 py-1 rounded-[8px] text-[#A4ABB8] hover:text-[#F5F6F8] transition';
+        uiController.setMapTypeUI('satellite');
+        uiController.showToast('已切換為「衛星影像」模式', 'info');
       });
     }
+
+    // 排行榜 3 維度排序切換（里程 / 配速 / 時速）
+    [el.btnSortDistance, el.btnSortPace, el.btnSortSpeed].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.sort;
+        if (!mode) return;
+        uiController.setSortMode(mode);
+        const labelMap = { distance: '里程排序', pace: '配速排序（最快優先）', speed: '時速排序（最高優先）' };
+        uiController.showToast(`排行榜已切換為${labelMap[mode] || '預設排序'}`, 'info');
+      });
+    });
 
     // 視野按鈕
     if (el.btnRecenterSelf) {
       el.btnRecenterSelf.addEventListener('click', () => {
-        if (this.latestSelfCoords) {
-          mapRenderer.panTo(this.latestSelfCoords.lat, this.latestSelfCoords.lng, 17);
+        this.switchView('map');
+        const selfCached = this.cachedRunners.get(this.selfRunner?.id);
+        const lat = Number.isFinite(this.latestSelfCoords?.lat) ? this.latestSelfCoords.lat : selfCached?.lat;
+        const lng = Number.isFinite(this.latestSelfCoords?.lng) ? this.latestSelfCoords.lng : selfCached?.lng;
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          uiController.setFocusedRunner(this.selfRunner.id);
+          mapRenderer.panTo(lat, lng, 17);
+          uiController.showToast('已將地圖置中於您的即時位置', 'info');
         } else {
           uiController.showToast('尚未獲取定位座標，正在連線 GPS...', 'warning');
         }
@@ -512,7 +696,20 @@ class App {
 
     if (el.btnFitAll) {
       el.btnFitAll.addEventListener('click', () => {
-        mapRenderer.fitAllRunners();
+        this.switchView('map');
+        uiController.setFocusedRunner(null);
+        const fitRes = mapRenderer.fitAllRunners();
+        const validCount = fitRes.count > 0
+          ? fitRes.count
+          : Array.from(this.cachedRunners.values()).filter((r) => Number.isFinite(r?.lat) && Number.isFinite(r?.lng)).length;
+
+        if (validCount === 0) {
+          uiController.showToast('尚無可顯示的跑友座標', 'warning');
+        } else if (validCount === 1) {
+          uiController.showToast('目前僅 1 位跑友在線，已置中顯示', 'info');
+        } else {
+          uiController.showToast(`已調整為全隊視野（共 ${validCount} 位跑友）`, 'info');
+        }
       });
     }
 
@@ -521,7 +718,11 @@ class App {
       el.btnQuickShout.addEventListener('click', () => {
         speechService.primeAudio();
         this.shoutTargetRunnerId = null;
-        uiController.openQuickShoutModal();
+        this.shoutTargetRunnerName = null;
+        uiController.openQuickShoutModal(null, () => {
+          this.shoutTargetRunnerId = null;
+          this.shoutTargetRunnerName = null;
+        });
       });
     }
 
@@ -531,13 +732,18 @@ class App {
       });
     }
 
+    const handleToggleTts = () => {
+      speechService.primeAudio();
+      const enabled = speechService.setTtsEnabled();
+      uiController.updateTtsUI(enabled);
+      uiController.showToast(enabled ? '已開啟隊友語音自動朗讀' : '已關閉語音朗讀 (靜音)', 'info');
+    };
+
     if (el.btnToggleTts) {
-      el.btnToggleTts.addEventListener('click', () => {
-        speechService.primeAudio();
-        const enabled = speechService.setTtsEnabled();
-        uiController.updateTtsUI(enabled);
-        uiController.showToast(enabled ? '已開啟隊友語音自動朗讀' : '已關閉語音朗讀 (靜音)', 'info');
-      });
+      el.btnToggleTts.addEventListener('click', handleToggleTts);
+    }
+    if (el.btnChatToggleTts) {
+      el.btnChatToggleTts.addEventListener('click', handleToggleTts);
     }
 
     // 試聽語音與鈴聲按鈕
@@ -545,8 +751,13 @@ class App {
     if (btnTestSpeech) {
       btnTestSpeech.addEventListener('click', () => {
         speechService.primeAudio();
-        speechService.speak('語音廣播測試，大家加油！', '跑友小隊');
-        uiController.showToast('正在試聽叮咚提示鈴聲與語音朗讀...', 'info');
+        if (!speechService.isTtsEnabled) {
+          speechService.playChime();
+          uiController.showToast('目前為靜音狀態，僅播放叮咚提示音（開啟自動語音可朗讀內容）', 'info');
+        } else {
+          speechService.speak('語音廣播測試，大家加油！', '跑友小隊');
+          uiController.showToast('正在試聽叮咚提示鈴聲與語音朗讀...', 'info');
+        }
       });
     }
 
@@ -554,22 +765,32 @@ class App {
     document.querySelectorAll('.btn-shout-option').forEach((btn) => {
       btn.addEventListener('click', () => {
         speechService.primeAudio();
-        const text = btn.dataset.shout;
-        const type = btn.dataset.type;
-        this.handleSendShout(text, type, this.shoutTargetRunnerId);
+        const rawText = btn.dataset.shout;
+        const type = btn.dataset.type || 'cheer';
+        const finalText = this.shoutTargetRunnerName ? `@${this.shoutTargetRunnerName} ${rawText}` : rawText;
+        this.handleSendShout(finalText, type, this.shoutTargetRunnerId);
         uiController.closeQuickShoutModal();
       });
     });
 
-    // 自訂喊話發送
+    // 自訂喊話字數計數與發送
+    if (el.inputCustomShout) {
+      el.inputCustomShout.addEventListener('input', () => {
+        uiController.updateCustomShoutCharCount();
+      });
+    }
+
     if (el.btnSendCustomShout && el.inputCustomShout) {
       const sendCustom = () => {
         speechService.primeAudio();
-        const text = el.inputCustomShout.value.trim();
+        const text = el.inputCustomShout.value.trim().slice(0, 50);
         if (text) {
-          this.handleSendShout(text, 'custom', this.shoutTargetRunnerId);
+          const finalText = this.shoutTargetRunnerName ? `@${this.shoutTargetRunnerName} ${text}` : text;
+          this.handleSendShout(finalText, 'custom', this.shoutTargetRunnerId);
           uiController.closeQuickShoutModal();
         } else {
+          uiController.triggerInputError(el.inputCustomShout);
+          el.inputCustomShout.focus();
           uiController.showToast('請輸入喊話內容', 'warning');
         }
       };
@@ -585,7 +806,7 @@ class App {
 
     // 監聽螢幕點亮或重新回到網頁 (Visibility Change) 即刻恢復在線並補發 GPS
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !this.isDemoMode) {
         console.log('[App] 螢幕重新點亮/回到前台，立即補發在線心跳與 GPS 定位');
         firebaseService.sendHeartbeat();
         if (this.latestSelfCoords) {
@@ -615,6 +836,13 @@ class App {
       if (!confirmed) return;
 
       uiController.showToast('正在退出小隊...', 'info');
+      const prevRoomId = this.roomId;
+      this.isDemoMode = false;
+      this.currentDemoScenario = null;
+      this.demoAsTeammate = false;
+      uiController.setDemoMode(false);
+      uiController.setFocusedRunner(null);
+
       geolocationService.stopTracking();
       backgroundTrackingService.stop();
       uiController.updateWakelockSwitchUI(false);
@@ -624,8 +852,14 @@ class App {
         console.warn('退出房間出錯:', e);
       }
 
-      // 產生隨機小隊代碼：3 個大寫英文字母加上 3 個數字 (如 ABC-123, ZZZ-456)
-      const newRandomRoom = generateRandomRoomCode();
+      // 產生與原房號不同的隨機小隊代碼：3 個大寫英文字母加上 3 個數字 (如 ABC-123)
+      let newRandomRoom = generateRandomRoomCode();
+      let attempts = 0;
+      while (newRandomRoom === prevRoomId && attempts < 10) {
+        newRandomRoom = generateRandomRoomCode();
+        attempts += 1;
+      }
+
       this.roomId = newRandomRoom;
       this.roomName = '跑友即時小隊';
       this.roomPassword = null;
@@ -645,7 +879,7 @@ class App {
         mapRenderer.clearAllRunners(false);
       }
       uiController.clearRunners(false);
-      uiController.refreshDashboard(null, null, false, null);
+      this.refreshLeaderboardUI();
       uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
       uiController.updateRole(this.selfRunner.isCaptain);
       chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
@@ -655,6 +889,10 @@ class App {
       window.history.replaceState({}, '', cleanUrl.toString());
 
       // 自動開啟小隊設定彈窗，顯示新的隨機小隊代碼供使用者確認或修改
+      this.draftSettingsProfile = {
+        avatar: this.selfRunner.avatar,
+        color: this.selfRunner.color
+      };
       uiController.openCaptainSettingsModal(this.roomName, this.roomId, this.roomPassword, this.selfRunner, true);
       uiController.showToast(`已退出小隊！新隨機小隊代碼已生成：[${this.roomId}]`, 'success');
     };
@@ -689,7 +927,7 @@ class App {
   }
 
   /**
-   * 隊友儲存自訂暱稱與頭像
+   * 隊友儲存自訂暱稱與頭像（僅按儲存才套用草稿，取消不污染狀態）
    */
   async handleSaveCustomNickname() {
     const el = uiController.elements;
@@ -697,38 +935,58 @@ class App {
     const newName = sanitizeRunnerName(rawName, this.selfRunner.name || '熱血跑友');
 
     this.selfRunner.name = newName;
-    this.saveProfile();
+    if (this.draftNicknameProfile) {
+      if (this.draftNicknameProfile.avatar) this.selfRunner.avatar = this.draftNicknameProfile.avatar;
+      if (this.draftNicknameProfile.color) this.selfRunner.color = this.draftNicknameProfile.color;
+      this.draftNicknameProfile = null;
+    }
+
+    if (!this.isDemoMode) {
+      this.saveProfile();
+    }
     chatController.updateSelfProfile(this.selfRunner);
 
     // 更新即時動態條
     uiController.updateSelfStrip(this.selfRunner);
 
-    // 若地圖與服務已啟動，即刻同步到 Firebase 與地圖 Marker
-    if (this.latestSelfCoords) {
+    // 若地圖與服務已啟動，即刻同步到地圖 Marker 與排行榜
+    const existingSelf = this.cachedRunners.get(this.selfRunner.id);
+    if (this.latestSelfCoords || existingSelf) {
       const updatedData = {
+        ...(existingSelf || {}),
         ...this.selfRunner,
-        lat: this.latestSelfCoords.lat,
-        lng: this.latestSelfCoords.lng,
-        speed: this.latestSelfCoords.speed,
-        heading: this.latestSelfCoords.heading,
-        totalDistanceMeters: this.latestSelfCoords.totalDistanceMeters || 0,
+        lat: this.latestSelfCoords ? this.latestSelfCoords.lat : existingSelf.lat,
+        lng: this.latestSelfCoords ? this.latestSelfCoords.lng : existingSelf.lng,
+        speed: this.latestSelfCoords ? this.latestSelfCoords.speed : (existingSelf?.speed || 0),
+        heading: this.latestSelfCoords ? this.latestSelfCoords.heading : (existingSelf?.heading || 0),
+        totalDistanceMeters: this.latestSelfCoords
+          ? (this.latestSelfCoords.totalDistanceMeters || 0)
+          : (existingSelf?.totalDistanceMeters || 0),
         isOnline: true,
         updatedAt: Date.now()
       };
+      this.cachedRunners.set(this.selfRunner.id, updatedData);
       mapRenderer.updateRunner(this.selfRunner.id, updatedData, true);
-      uiController.upsertRunner(this.selfRunner.id, updatedData, (id, r) => {
-        mapRenderer.panTo(r.lat, r.lng, 17);
-      });
+      uiController.upsertRunner(
+        this.selfRunner.id,
+        updatedData,
+        (id, r) => this.handleFocusRunner(id, r),
+        (id, r) => this.handleKickRunner(id, r),
+        this.selfRunner.isCaptain,
+        this.captainId,
+        (id, r) => this.openShoutForRunner(id, r)
+      );
     }
 
-    try {
-      await firebaseService.joinRoom(this.roomId, this.selfRunner);
-      uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
-    } catch (e) {
-      console.warn('[App] 同步個人暱稱至雲端失敗:', e);
-      uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
+    if (!this.isDemoMode) {
+      try {
+        await firebaseService.joinRoom(this.roomId, this.selfRunner);
+      } catch (e) {
+        console.warn('[App] 同步個人暱稱至雲端失敗:', e);
+      }
     }
 
+    uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
     uiController.closeNicknameModal();
   }
 
@@ -748,17 +1006,43 @@ class App {
 
     const newName = sanitizeRoomName(rawName, '跑友即時小隊');
     const newCode = validateAndSanitizeRoomId(rawCode);
-    const newPwd = sanitizeRoomPassword(rawPwd);
+    const trimmedRawPwd = String(rawPwd || '').trim();
+    const newPwd = sanitizeRoomPassword(trimmedRawPwd);
 
     if (!newCode) {
+      uiController.triggerInputError(el.inputCaptainTeamCode);
+      if (el.inputCaptainTeamCode) el.inputCaptainTeamCode.focus();
       uiController.showToast('小隊代碼格式不符 (3~32位英數字)', 'error');
       return;
     }
 
+    // 密碼防呆：若有輸入但格式不符，禁止靜默清除成公開房間
+    if (trimmedRawPwd.length > 0 && !newPwd) {
+      uiController.triggerInputError(el.inputCaptainTeamPwd);
+      if (el.inputCaptainTeamPwd) el.inputCaptainTeamPwd.focus();
+      uiController.showToast('入隊密碼須為 4–12 位英數字，或留空設為公開', 'error');
+      return;
+    }
+
+    const prevRoomId = this.roomId;
+    const prevRoomName = this.roomName;
+    const prevRoomPwd = this.roomPassword;
     const isCodeChanged = newCode !== this.roomId;
+
     this.roomName = newName;
     this.roomPassword = newPwd;
     this.hasRoomPassword = !!newPwd;
+
+    if (this.isDemoMode) {
+      this.roomId = newCode;
+      chatController.updateRoomName(this.roomName);
+      uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
+      this.refreshLeaderboardUI();
+      uiController.closeCaptainSettingsModal();
+      uiController.showToast(`模擬小隊設定已更新：[${this.roomName} · ${this.roomId}]`, 'success');
+      return;
+    }
+
     localStorage.setItem('runner_gps_room_name', this.roomName);
     localStorage.setItem('runner_gps_room_id', newCode);
 
@@ -778,9 +1062,60 @@ class App {
         this.roomPassword,
         this.selfRunner
       );
+
+      if (!joinRes.success && joinRes.reason === 'WRONG_PASSWORD') {
+        uiController.closeCaptainSettingsModal();
+        uiController.openPasswordModal(
+          joinRes.roomName || newCode,
+          async (inputPwd) => {
+            this.roomPassword = sanitizeRoomPassword(inputPwd);
+            const retryRes = await firebaseService.verifyAndJoinRoom(
+              this.roomId,
+              this.roomName,
+              this.roomPassword,
+              this.selfRunner
+            );
+            if (retryRes.success) {
+              uiController.closePasswordModal();
+              this.roomName = retryRes.roomName || this.roomName;
+              this.hasRoomPassword = !!retryRes.hasPassword;
+              if (retryRes.captainId) {
+                this.captainId = retryRes.captainId;
+                this.selfRunner.isCaptain = !!retryRes.isCaptain;
+                this.saveProfile();
+                uiController.updateRole(this.selfRunner.isCaptain);
+                uiController.updateSelfStrip(this.selfRunner);
+              }
+              uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
+              chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
+              this.subscribeRoomRunners();
+              uiController.showToast(`密碼正確！已切換至 [${this.roomName}]`, 'success');
+            } else {
+              uiController.showPasswordError('密碼錯誤，請重新確認小隊密碼');
+            }
+          },
+          () => {
+            this.roomId = prevRoomId;
+            this.roomName = prevRoomName;
+            this.roomPassword = prevRoomPwd;
+            this.hasRoomPassword = !!prevRoomPwd;
+            uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
+            uiController.showToast('已取消切換受保護小隊', 'info');
+          }
+        );
+        return;
+      }
+
       if (joinRes.roomName && joinRes.roomName !== '跑友即時小隊') {
         this.roomName = joinRes.roomName;
         localStorage.setItem('runner_gps_room_name', this.roomName);
+      }
+      if (joinRes.captainId) {
+        this.captainId = joinRes.captainId;
+        this.selfRunner.isCaptain = !!joinRes.isCaptain;
+        this.saveProfile();
+        uiController.updateRole(this.selfRunner.isCaptain);
+        uiController.updateSelfStrip(this.selfRunner);
       }
       chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
       this.subscribeRoomRunners();
@@ -801,11 +1136,7 @@ class App {
     window.history.replaceState({}, '', newUrl.toString());
 
     uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
-    uiController.refreshDashboard(
-      (id, r) => this.handleFocusRunner(id, r),
-      (id, r) => this.handleKickRunner(id, r),
-      this.selfRunner.isCaptain
-    );
+    this.refreshLeaderboardUI();
     uiController.closeCaptainSettingsModal();
     uiController.showToast(`小隊設定已更新生效：[${this.roomName} · ${this.roomId}]`, 'success');
   }
@@ -819,21 +1150,33 @@ class App {
     const newName = sanitizeRunnerName(rawName, this.selfRunner.name || '熱血跑友');
 
     this.selfRunner.name = newName;
-    this.saveProfile();
+    if (this.draftSettingsProfile) {
+      if (this.draftSettingsProfile.avatar) this.selfRunner.avatar = this.draftSettingsProfile.avatar;
+      if (this.draftSettingsProfile.color) this.selfRunner.color = this.draftSettingsProfile.color;
+    }
+
+    if (!this.isDemoMode) {
+      this.saveProfile();
+    }
     chatController.updateSelfProfile(this.selfRunner);
     uiController.updateSelfStrip(this.selfRunner);
 
-    if (this.latestSelfCoords) {
+    const existingSelf = this.cachedRunners.get(this.selfRunner.id);
+    if (this.latestSelfCoords || existingSelf) {
       const updatedData = {
+        ...(existingSelf || {}),
         ...this.selfRunner,
-        lat: this.latestSelfCoords.lat,
-        lng: this.latestSelfCoords.lng,
-        speed: this.latestSelfCoords.speed,
-        heading: this.latestSelfCoords.heading,
-        totalDistanceMeters: this.latestSelfCoords.totalDistanceMeters || 0,
+        lat: this.latestSelfCoords ? this.latestSelfCoords.lat : existingSelf.lat,
+        lng: this.latestSelfCoords ? this.latestSelfCoords.lng : existingSelf.lng,
+        speed: this.latestSelfCoords ? this.latestSelfCoords.speed : (existingSelf?.speed || 0),
+        heading: this.latestSelfCoords ? this.latestSelfCoords.heading : (existingSelf?.heading || 0),
+        totalDistanceMeters: this.latestSelfCoords
+          ? (this.latestSelfCoords.totalDistanceMeters || 0)
+          : (existingSelf?.totalDistanceMeters || 0),
         isOnline: true,
         updatedAt: Date.now()
       };
+      this.cachedRunners.set(this.selfRunner.id, updatedData);
       mapRenderer.updateRunner(this.selfRunner.id, updatedData, true);
       uiController.upsertRunner(
         this.selfRunner.id,
@@ -841,17 +1184,20 @@ class App {
         (id, r) => this.handleFocusRunner(id, r),
         (id, r) => this.handleKickRunner(id, r),
         this.selfRunner.isCaptain,
-        this.captainId
+        this.captainId,
+        (id, r) => this.openShoutForRunner(id, r)
       );
     }
 
-    try {
-      await firebaseService.joinRoom(this.roomId, this.selfRunner);
-      uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
-    } catch (e) {
-      console.warn('[App] 更新個人資料至雲端警告:', e);
-      uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
+    if (!this.isDemoMode) {
+      try {
+        await firebaseService.joinRoom(this.roomId, this.selfRunner);
+      } catch (e) {
+        console.warn('[App] 更新個人資料至雲端警告:', e);
+      }
     }
+
+    uiController.showToast(`個人暱稱已儲存為「${this.selfRunner.name}」，下次直接套用`, 'success');
   }
 
   /**
@@ -875,8 +1221,9 @@ class App {
       // 1. 清除 LocalStorage
       localStorage.clear();
 
-      // 2. 清除 SessionStorage
+      // 2. 清除 SessionStorage 並設定重整後提示旗標
       sessionStorage.clear();
+      sessionStorage.setItem('runner_gps_just_cleared_cache', '1');
 
       // 3. 還原個人專屬暱稱設定，重整後下次直接套用
       if (savedNickname) localStorage.setItem('runner_gps_saved_nickname', savedNickname);
@@ -1144,12 +1491,7 @@ class App {
           }
           uiController.updateRole(this.selfRunner.isCaptain);
           uiController.updateSelfStrip(this.selfRunner);
-          uiController.refreshDashboard(
-            (id, r) => this.handleFocusRunner(id, r),
-            (id, r) => this.handleKickRunner(id, r),
-            this.selfRunner.isCaptain,
-            this.captainId
-          );
+          this.refreshLeaderboardUI();
         }
       }
     });
@@ -1158,10 +1500,12 @@ class App {
   startTracking() {
     this.isTracking = true;
 
+    // 註冊關屏背景定位 GPS 脈衝回呼（供 WakeLock 開關反覆切換時維持一致）
+    const gpsPulseCb = (pos) => geolocationService.ingestPosition(pos);
+    uiController.setWakelockPulseCallback(gpsPulseCb);
+
     // 啟動關屏背景保活與 GPS 脈衝 (支援手機螢幕物理關閉後持續在背景定位)
-    backgroundTrackingService.start((pos) => {
-      geolocationService.ingestPosition(pos);
-    });
+    backgroundTrackingService.start(gpsPulseCb);
     uiController.updateWakelockSwitchUI(true);
 
     geolocationService.startTracking(
@@ -1184,6 +1528,7 @@ class App {
   }
 
   handleLocationUpdate(coordsData) {
+    if (this.isDemoMode) return;
     this.latestSelfCoords = coordsData;
     const batteryInfo = batteryService.getBatteryInfo();
     const batteryLevel = batteryInfo.level;
@@ -1202,6 +1547,7 @@ class App {
     };
 
     // 本機 Optimistic UI 零延遲更新
+    this.cachedRunners.set(this.selfRunner.id, selfData);
     mapRenderer.updateRunner(this.selfRunner.id, selfData, true);
     uiController.upsertRunner(
       this.selfRunner.id,
@@ -1227,6 +1573,7 @@ class App {
   }
 
   handleRunnerUpdated(runnerId, runnerData) {
+    if (this.isDemoMode) return;
     this.cachedRunners.set(runnerId, runnerData);
     const isSelf = runnerId === this.selfRunner.id;
 
@@ -1256,6 +1603,7 @@ class App {
         senderColor: runnerData.color || '#FF5E1A',
         text: sh.text,
         type: 'shout',
+        shoutType: sh.type || 'cheer',
         localTimestamp: shTime
       });
     }
@@ -1308,19 +1656,33 @@ class App {
   async handleSendShout(text, type = 'cheer', targetRunnerId = null) {
     if (!text) return;
     speechService.primeAudio();
-    const shoutRes = await firebaseService.sendQuickShout(text, type, targetRunnerId);
-    const success = !!(shoutRes && shoutRes.ok);
-    const shoutMeta = (shoutRes && shoutRes.shout) ? shoutRes.shout : null;
+
+    let success = false;
+    let shoutMeta = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      shoutType: type,
+      localTimestamp: Date.now()
+    };
+
+    if (!this.isDemoMode) {
+      const shoutRes = await firebaseService.sendQuickShout(text, type, targetRunnerId);
+      success = !!(shoutRes && shoutRes.ok);
+      if (shoutRes && shoutRes.shout) {
+        shoutMeta = { ...shoutRes.shout, shoutType: shoutRes.shout.type || type };
+      }
+    }
 
     // 同步寫入雙軌雲端 chatLog / messages 與 1 小時隊伍聊天紀錄（確定性 ID：shout_{shout.id}）
     chatController.recordShoutMessage(text, this.selfRunner, shoutMeta);
 
+    mapRenderer.showShoutBubble(this.selfRunner.id, text, this.selfRunner.avatar);
     if (success) {
-      mapRenderer.showShoutBubble(this.selfRunner.id, text, this.selfRunner.avatar);
       uiController.showToast(`已廣播喊話：「${text}」`, 'success');
       speechService.vibrate([80]);
+    } else if (this.isDemoMode) {
+      uiController.showToast(`已送出模擬喊話並同步至聊天室：「${text}」`, 'success');
     } else {
-      mapRenderer.showShoutBubble(this.selfRunner.id, text, this.selfRunner.avatar);
       uiController.showToast(`喊話已寫入本機 1 小時聊天室：「${text}」`, 'info');
     }
   }
@@ -1331,12 +1693,16 @@ class App {
   openShoutForRunner(runnerId, runner) {
     speechService.primeAudio();
     this.shoutTargetRunnerId = runnerId;
-    uiController.openQuickShoutModal(runner);
+    this.shoutTargetRunnerName = runner?.name || null;
+    uiController.openQuickShoutModal(runner, () => {
+      this.shoutTargetRunnerId = null;
+      this.shoutTargetRunnerName = null;
+    });
   }
 
   handleRunnerRemoved(runnerId) {
     this.cachedRunners.delete(runnerId);
-    
+
     // 若自己被隊長移出小隊
     if (runnerId === this.selfRunner.id) {
       geolocationService.stopTracking();
@@ -1344,7 +1710,13 @@ class App {
       uiController.updateWakelockSwitchUI(false);
 
       // 隨機生成 3 個大寫英文字母加上 3 個數字代碼 (如 ABC-123)
-      const newRandomRoom = generateRandomRoomCode();
+      const prevRoomId = this.roomId;
+      let newRandomRoom = generateRandomRoomCode();
+      let attempts = 0;
+      while (newRandomRoom === prevRoomId && attempts < 10) {
+        newRandomRoom = generateRandomRoomCode();
+        attempts += 1;
+      }
       this.roomId = newRandomRoom;
       this.roomName = '跑友即時小隊';
       this.roomPassword = null;
@@ -1364,7 +1736,8 @@ class App {
         mapRenderer.clearAllRunners(false);
       }
       uiController.clearRunners(false);
-      uiController.refreshDashboard(null, null, false, null);
+      uiController.setFocusedRunner(null);
+      this.refreshLeaderboardUI();
       uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
       uiController.updateRole(this.selfRunner.isCaptain);
       chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
@@ -1377,38 +1750,51 @@ class App {
 
       // 自動開啟小隊設定彈窗
       setTimeout(() => {
+        this.draftSettingsProfile = {
+          avatar: this.selfRunner.avatar,
+          color: this.selfRunner.color
+        };
         uiController.openCaptainSettingsModal(this.roomName, this.roomId, this.roomPassword, this.selfRunner, true);
       }, 800);
       return;
     }
 
+    if (uiController.focusedRunnerId === runnerId) {
+      uiController.setFocusedRunner(null);
+    }
     mapRenderer.removeRunner(runnerId);
     uiController.removeRunner(
       runnerId,
       (id, r) => this.handleFocusRunner(id, r),
       (id, r) => this.handleKickRunner(id, r),
       this.selfRunner.isCaptain,
-      this.captainId
+      this.captainId,
+      (id, r) => this.openShoutForRunner(id, r)
     );
   }
 
   /**
-   * 點選隊友卡片：將隊友平滑移至地圖正中央，並自動滑動手機視角至地圖
+   * 點選隊友卡片：將隊友平滑移至地圖正中央、標示聚焦狀態，並自動滑動手機視角至地圖
    */
   handleFocusRunner(runnerId, runner) {
-    const runnerName = runner.name || '跑友';
+    const runnerName = runner?.name || '跑友';
+    const fallbackLat = runnerId === this.selfRunner?.id ? this.latestSelfCoords?.lat : null;
+    const fallbackLng = runnerId === this.selfRunner?.id ? this.latestSelfCoords?.lng : null;
+    const lat = Number.isFinite(runner?.lat) ? runner.lat : fallbackLat;
+    const lng = Number.isFinite(runner?.lng) ? runner.lng : fallbackLng;
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      uiController.showToast(`「${runnerName}」尚未回傳定位座標`, 'warning');
+      return;
+    }
+
     this.switchView('map');
+    uiController.setFocusedRunner(runnerId);
 
     // 1. 嘗試透過地圖專屬聚焦 (包含標記跳動動畫與彈出即時氣泡)
     const focused = mapRenderer.focusRunner(runnerId);
-
-    // 若尚未生成 marker，直接透過經緯度平滑聚焦
     if (!focused) {
-      const lat = runner.lat || (this.latestSelfCoords ? this.latestSelfCoords.lat : null);
-      const lng = runner.lng || (this.latestSelfCoords ? this.latestSelfCoords.lng : null);
-      if (lat && lng) {
-        mapRenderer.panTo(lat, lng, 17);
-      }
+      mapRenderer.panTo(lat, lng, 17);
     }
 
     // 2. 在手機螢幕上，自動平滑滾動畫面回到頂部地圖，讓使用者清楚看見隊友
@@ -1417,7 +1803,11 @@ class App {
       mapElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    uiController.showToast(`已將「${runnerName}」移至地圖正中央`, 'success');
+    if (runner?.isOnline === false) {
+      uiController.showToast(`已聚焦「${runnerName}」最後已知位置（已離線）`, 'info');
+    } else {
+      uiController.showToast(`已聚焦「${runnerName}」位置`, 'success');
+    }
   }
 
   /**
@@ -1429,9 +1819,15 @@ class App {
       return;
     }
 
-    const runnerName = runner.name || '此跑友';
+    const runnerName = runner?.name || '此跑友';
     const confirmed = confirm(`隊長權限確認：\n確定要將「${runnerName}」移出小隊嗎？`);
     if (!confirmed) return;
+
+    if (this.isDemoMode) {
+      this.handleRunnerRemoved(runnerId);
+      uiController.showToast(`已自模擬小隊移出「${runnerName}」`, 'success');
+      return;
+    }
 
     try {
       await firebaseService.kickRunner(this.roomId, runnerId);
@@ -1439,6 +1835,166 @@ class App {
     } catch (err) {
       console.error('[App] 移出隊友出錯:', err);
       uiController.showToast('移出隊友失敗，請重試', 'error');
+    }
+  }
+
+  /**
+   * 載入 mock_squad_data.json 離線/驗證資料集
+   */
+  async loadMockDataset() {
+    if (this.mockDataCache) return this.mockDataCache;
+    const res = await fetch('./mock_squad_data.json', { cache: 'no-cache' });
+    if (!res.ok) {
+      throw new Error(`無法載入模擬資料集 (HTTP ${res.status})`);
+    }
+    this.mockDataCache = await res.json();
+    return this.mockDataCache;
+  }
+
+  /**
+   * 套用模擬小隊場景（multiRunner / soloBoundary），供離線展示與完整互動驗證
+   */
+  async applyDemoScenario(scenarioKey = 'multiRunner', { asTeammate = false } = {}) {
+    try {
+      const dataset = await this.loadMockDataset();
+      const scenario = dataset?.scenarios?.[scenarioKey];
+      if (!scenario || !Array.isArray(scenario.runners)) {
+        uiController.showToast('找不到指定的模擬場景資料', 'error');
+        return;
+      }
+
+      // 停止即時 GPS / Firebase 背景覆蓋，確保模擬狀態穩定
+      geolocationService.stopTracking();
+      firebaseService.unsubscribe();
+      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      if (this.offlineSweepTimer) clearInterval(this.offlineSweepTimer);
+
+      this.isDemoMode = true;
+      this.currentDemoScenario = scenarioKey;
+      this.demoAsTeammate = !!asTeammate;
+
+      this.roomId = scenario.roomId || 'RUN-888';
+      this.roomName = scenario.roomName || '大安河濱夜跑團';
+      this.captainId = scenario.captainId || null;
+      this.roomPassword = null;
+      this.hasRoomPassword = false;
+
+      const targetSelfId = (asTeammate && scenario.teammateViewerId)
+        ? scenario.teammateViewerId
+        : (scenario.selfRunnerId || scenario.runners[0]?.id);
+      const selfSource = scenario.runners.find((r) => r.id === targetSelfId) || scenario.runners[0];
+
+      this.selfRunner = {
+        id: selfSource.id,
+        name: selfSource.name,
+        avatar: selfSource.avatar,
+        color: selfSource.color,
+        isCaptain: selfSource.id === this.captainId,
+        battery: selfSource.battery
+      };
+
+      this.latestSelfCoords = {
+        lat: selfSource.lat,
+        lng: selfSource.lng,
+        speed: selfSource.speed || 0,
+        heading: 0,
+        totalDistanceMeters: selfSource.totalDistanceMeters || 0
+      };
+
+      this.cachedRunners.clear();
+      mapRenderer.clearAllRunners(false);
+      uiController.clearRunners(false);
+      uiController.setFocusedRunner(null);
+
+      uiController.setSelfRunnerId(this.selfRunner.id);
+      mapRenderer.setSelfRunnerId(this.selfRunner.id);
+      uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
+      uiController.updateRole(this.selfRunner.isCaptain);
+      uiController.setDemoMode(true, this.selfRunner.isCaptain ? '模擬·隊長' : '模擬·隊友');
+
+      const now = Date.now();
+      scenario.runners.forEach((raw) => {
+        const updatedAt = now - ((Number(raw.minutesAgoUpdated) || 0) * 60 * 1000);
+        const runnerData = {
+          ...raw,
+          updatedAt,
+          lastSeen: updatedAt
+        };
+        this.cachedRunners.set(raw.id, runnerData);
+        const isSelf = raw.id === this.selfRunner.id;
+        mapRenderer.updateRunner(raw.id, runnerData, isSelf);
+        uiController.cachedRunners.set(raw.id, runnerData);
+      });
+
+      uiController.updateSelfStrip(this.cachedRunners.get(this.selfRunner.id) || this.selfRunner);
+      this.refreshLeaderboardUI();
+
+      // 掛載 1 小時模擬聊天室紀錄（自動過濾 >60m 的過期邊界訊息）
+      chatController.attachRoom(this.roomId, this.roomName, this.selfRunner, { skipCloud: true });
+      const chatRes = chatController.loadMockMessages(scenario.messages || []);
+
+      mapRenderer.fitAllRunners();
+      uiController.closeCaptainSettingsModal();
+
+      const roleText = this.selfRunner.isCaptain ? '隊長視角' : '隊友唯讀視角';
+      const filteredNote = chatRes.filteredExpired > 0
+        ? `（聊天室已自動過濾 ${chatRes.filteredExpired} 則逾 1 小時訊息）`
+        : '';
+      uiController.showToast(
+        `已載入模擬場景「${this.roomName}」${scenario.runners.length} 人 · ${roleText}${filteredNote}`,
+        'success'
+      );
+    } catch (err) {
+      console.error('[App] 載入模擬資料集失敗:', err);
+      uiController.showToast(`載入模擬資料失敗：${err.message}`, 'error');
+    }
+  }
+
+  /**
+   * 切換模擬隊長 / 隊友唯讀視角（驗證設定權限與踢人按鈕隱藏）
+   */
+  async toggleDemoRole() {
+    if (!this.isDemoMode || this.currentDemoScenario !== 'multiRunner') {
+      await this.applyDemoScenario('multiRunner', { asTeammate: true });
+      return;
+    }
+    await this.applyDemoScenario('multiRunner', { asTeammate: !this.demoAsTeammate });
+  }
+
+  /**
+   * 模擬進入受密碼保護小隊（SEC-520 / 密碼 RUN2026）
+   */
+  async openDemoProtectedRoom() {
+    try {
+      const dataset = await this.loadMockDataset();
+      const cfg = dataset?.protectedRoomCase;
+      if (!cfg) return;
+
+      uiController.openPasswordModal(
+        `${cfg.roomName} (${cfg.roomId})`,
+        (inputPwd) => {
+          const normalized = sanitizeRoomPassword(inputPwd);
+          if (normalized && normalized === cfg.validPassword) {
+            uiController.closePasswordModal();
+            this.isDemoMode = true;
+            this.roomId = cfg.roomId;
+            this.roomName = cfg.roomName;
+            this.roomPassword = cfg.validPassword;
+            this.hasRoomPassword = true;
+            uiController.setDemoMode(true, '模擬·密碼房');
+            uiController.renderRoomDetails(this.roomId, this.roomName, true);
+            chatController.updateRoomName(this.roomName);
+            uiController.showToast(`密碼正確！已解鎖進入 [${this.roomName} · ${this.roomId}]`, 'success');
+          } else {
+            uiController.showPasswordError(cfg.expectedErrorMsg || '密碼錯誤，請重新確認小隊密碼');
+          }
+        },
+        () => {
+          uiController.showToast('已取消加入受保護小隊', 'info');
+        }
+      );
+    } catch (err) {
+      uiController.showToast(`無法啟動密碼房模擬：${err.message}`, 'error');
     }
   }
 
@@ -1483,11 +2039,17 @@ class App {
     if (this.roomPassword) {
       inviteUrl.searchParams.set('pwd', this.roomPassword);
     }
-    try {
-      await navigator.clipboard.writeText(inviteUrl.toString());
-      uiController.showToast('邀請連結已複製！隊友點開可自動帶入密碼加入', 'success');
-    } catch (e) {
-      uiController.showToast(`邀請網址: ${inviteUrl.toString()}`, 'info');
+    const urlStr = inviteUrl.toString();
+    const ok = await this.copyTextSafe(urlStr);
+    if (ok) {
+      uiController.showToast(
+        this.roomPassword
+          ? '邀請連結已複製！隊友點開可自動帶入密碼加入'
+          : '邀請連結已複製！分享給跑友即可加入',
+        'success'
+      );
+    } else {
+      uiController.showToast(`邀請網址: ${urlStr}`, 'info');
     }
   }
 

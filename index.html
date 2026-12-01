@@ -54,7 +54,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- 瑞士戶外儀表板客製化樣式 -->
-  <link rel="stylesheet" href="css/style.css?v=20261201_chat_sync">
+  <link rel="stylesheet" href="css/style.css?v=20261201_v2">
 </head>
 <body class="bg-[#0B0C0E] text-[#F5F6F8] min-h-screen flex flex-col font-sans select-none antialiased">
 
@@ -339,36 +339,36 @@
         </button>
       </nav>
 
-      <!-- 行動端頂部右側快速按鈕 -->
+      <!-- 行動端頂部右側快速按鈕（全面升級 >= 40px 單手熱區） -->
       <div class="flex items-center gap-1.5 sm:hidden flex-shrink-0">
-        <button id="btn-top-invite-mobile" type="button" class="h-9 px-2.5 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-bold text-xs flex items-center justify-center transition active:scale-95" title="邀請跑友">
+        <button id="btn-top-invite-mobile" type="button" class="h-10 w-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-bold text-xs flex items-center justify-center transition active:scale-95" title="邀請跑友" aria-label="邀請跑友">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-user-plus" /></svg>
         </button>
 
-        <button id="btn-toggle-wakelock-mobile" type="button" class="h-9 px-2 rounded-[10px] bg-[#1C1F24] border border-[#22C55E]/45 text-[#22C55E] flex items-center gap-1.5 transition active:scale-95" title="關屏背景定位開關 (綠色啟動 / 紅色關閉)">
+        <button id="btn-toggle-wakelock-mobile" type="button" aria-pressed="true" class="h-10 px-2 rounded-[10px] bg-[#1C1F24] border border-[#22C55E]/55 text-[#4ADE80] flex items-center gap-1.5 transition active:scale-95" title="關屏背景定位開關 (綠色啟動 / 紅色關閉)" aria-label="關屏背景定位開關">
           <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-moon-gps" /></svg>
           <span id="wakelock-switch-track-mobile" class="runner-switch-track switch-sm is-on">
             <span class="runner-switch-thumb"></span>
           </span>
         </button>
 
-        <button id="btn-pocket-mode-mobile" type="button" class="h-9 w-9 rounded-[10px] bg-[#1C1F24] border border-[#303642] text-[#E2E6ED] flex items-center justify-center transition active:scale-95" title="口袋省電黑屏">
+        <button id="btn-pocket-mode-mobile" type="button" class="h-10 w-10 rounded-[10px] bg-[#1C1F24] border border-[#383F4B] text-[#E2E6ED] flex items-center justify-center transition active:scale-95" title="口袋省電黑屏" aria-label="口袋省電黑屏">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-lock" /></svg>
         </button>
 
-        <button id="btn-top-settings-mobile" type="button" class="h-9 w-9 rounded-[10px] bg-[#1C1F24] border border-[#303642] text-[#E2E6ED] flex items-center justify-center transition active:scale-95" title="小隊與系統設定">
+        <button id="btn-top-settings-mobile" type="button" class="h-10 w-10 rounded-[10px] bg-[#1C1F24] border border-[#383F4B] text-[#E2E6ED] flex items-center justify-center transition active:scale-95" title="小隊與系統設定" aria-label="小隊與系統設定">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-settings" /></svg>
         </button>
       </div>
 
       <!-- 桌機與平板右側機能按鈕群 -->
       <div class="hidden sm:flex items-center gap-2 flex-shrink-0">
-        <button id="btn-top-invite" type="button" class="px-3.5 h-9 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-bold text-xs flex items-center gap-1.5 transition active:scale-95">
+        <button id="btn-top-invite" type="button" class="px-3.5 h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-bold text-xs flex items-center gap-1.5 transition active:scale-95">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-user-plus" /></svg>
           <span>邀請跑友</span>
         </button>
 
-        <button id="btn-toggle-wakelock" type="button" class="px-2.5 h-9 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#22C55E]/45 text-[#22C55E] font-semibold text-xs flex items-center gap-2 transition active:scale-95" title="關屏背景定位開關：啟動為綠色，關閉為紅色">
+        <button id="btn-toggle-wakelock" type="button" aria-pressed="true" class="px-2.5 h-10 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#22C55E]/55 text-[#4ADE80] font-semibold text-xs flex items-center gap-2 transition active:scale-95" title="關屏背景定位開關：啟動為綠色，關閉為紅色">
           <span class="flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-moon-gps" /></svg>
             <span id="wakelock-btn-text">關屏定位: 開</span>
@@ -378,32 +378,32 @@
           </span>
         </button>
 
-        <button id="btn-pocket-mode" type="button" class="px-3 h-9 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] font-semibold text-xs flex items-center gap-1.5 transition active:scale-95" title="啟動口袋黑屏防誤觸">
-          <svg class="w-3.5 h-3.5 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-lock" /></svg>
+        <button id="btn-pocket-mode" type="button" class="px-3 h-10 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] font-semibold text-xs flex items-center gap-1.5 transition active:scale-95" title="啟動口袋黑屏防誤觸">
+          <svg class="w-3.5 h-3.5 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-lock" /></svg>
           <span>口袋黑屏</span>
         </button>
 
-        <button id="btn-top-settings" type="button" class="px-3 h-9 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] font-semibold text-xs flex items-center gap-1.5 transition active:scale-95" title="小隊與系統設定">
-          <svg class="w-4 h-4 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-settings" /></svg>
+        <button id="btn-top-settings" type="button" class="px-3 h-10 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] font-semibold text-xs flex items-center gap-1.5 transition active:scale-95" title="小隊與系統設定">
+          <svg class="w-4 h-4 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-settings" /></svg>
           <span>設定</span>
         </button>
 
-        <button id="btn-help" type="button" class="w-9 h-9 text-[#A4ABB8] hover:text-[#F5F6F8] rounded-[10px] hover:bg-[#1C1F24] flex items-center justify-center transition" title="使用說明">
+        <button id="btn-help" type="button" class="w-10 h-10 text-[#B0B7C3] hover:text-[#F5F6F8] rounded-[10px] hover:bg-[#1C1F24] flex items-center justify-center transition" title="使用說明" aria-label="使用說明">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-help" /></svg>
         </button>
       </div>
     </div>
 
-    <!-- 手機與平板精簡雙頁籤分段切換列 (< lg 顯示，等寬單行不折行) -->
-    <nav class="grid grid-cols-2 lg:hidden p-0.5 mt-2 rounded-[9px] bg-[#0B0C0E] border border-[#262A32] gap-1" aria-label="行動端主模式切換">
-      <button id="nav-tab-map-mobile" type="button" aria-pressed="true" class="h-8 px-2 rounded-[7px] text-xs font-bold bg-[#23272F] text-[#F5F6F8] border border-[#363C47] flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+    <!-- 手機與平板精簡雙頁籤分段切換列 (< lg 顯示，升級 h-10 40px 單手熱區) -->
+    <nav class="grid grid-cols-2 lg:hidden p-0.5 mt-2 rounded-[10px] bg-[#0B0C0E] border border-[#262A32] gap-1" aria-label="行動端主模式切換">
+      <button id="nav-tab-map-mobile" type="button" aria-pressed="true" class="h-10 px-2 rounded-[8px] text-xs font-bold bg-[#23272F] text-[#F5F6F8] border border-[#383F4B] flex items-center justify-center gap-1.5 whitespace-nowrap transition">
         <span class="w-1.5 h-1.5 rounded-full bg-[#22C55E] flex-shrink-0"></span>
         <span>即時地圖</span>
       </button>
-      <button id="nav-tab-chat-mobile" type="button" aria-pressed="false" class="h-8 px-2 rounded-[7px] text-xs font-semibold text-[#A4ABB8] border border-transparent flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+      <button id="nav-tab-chat-mobile" type="button" aria-pressed="false" class="h-10 px-2 rounded-[8px] text-xs font-semibold text-[#B0B7C3] border border-transparent flex items-center justify-center gap-1.5 whitespace-nowrap transition">
         <svg class="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true"><use href="#ic-message-square" /></svg>
         <span>聊天室</span>
-        <span id="badge-chat-unread-mobile" class="hidden telemetry-num min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF5E1A] text-[#0B0C0E] text-[9px] font-extrabold inline-flex items-center justify-center leading-none flex-shrink-0">0</span>
+        <span id="badge-chat-unread-mobile" class="hidden telemetry-num min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5E1A] text-[#0B0C0E] text-[10px] font-extrabold inline-flex items-center justify-center leading-none flex-shrink-0">0</span>
       </button>
     </nav>
   </header>
@@ -454,14 +454,14 @@
       </span>
     </div>
 
-    <!-- 右側小隊管理與退出按鈕 -->
-    <div class="flex items-center gap-2 ml-auto sm:ml-0">
-      <button type="button" class="text-[#A4ABB8] hover:text-[#F5F6F8] cursor-pointer flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-[8px] hover:bg-[#1C1F24] transition" id="btn-jump-team">
+    <!-- 右側小隊管理與退出按鈕（拉開間距至 gap-2.5 防誤觸） -->
+    <div class="flex items-center gap-2.5 ml-auto sm:ml-0">
+      <button type="button" class="text-[#B0B7C3] hover:text-[#F5F6F8] cursor-pointer flex items-center gap-1.5 text-[11px] font-semibold h-9 px-2.5 rounded-[8px] hover:bg-[#1C1F24] border border-transparent hover:border-[#383F4B] transition" id="btn-jump-team">
         <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-users" /></svg>
         <span>管理小隊 (<span id="team-real-count" class="telemetry-num">1</span>人)</span>
       </button>
 
-      <button id="btn-header-leave-team" type="button" class="px-2.5 py-1 rounded-[8px] bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/35 text-[11px] font-bold flex items-center gap-1 transition active:scale-95" title="主動退出當前小隊">
+      <button id="btn-header-leave-team" type="button" class="h-9 px-3 rounded-[8px] bg-[#EF4444]/12 hover:bg-[#EF4444]/22 text-[#F87171] border border-[#EF4444]/45 text-[11px] font-bold flex items-center gap-1 transition active:scale-95" title="主動退出當前小隊">
         <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-logout" /></svg>
         <span>退出</span>
       </button>
@@ -495,41 +495,41 @@
           </div>
         </div>
 
-        <!-- 地圖右上圖資切換 (市區 / 衛星) -->
-        <div class="absolute top-3 right-3 z-10">
-          <div class="bg-[#111317]/95 p-0.5 rounded-[10px] border border-[#303642] flex items-center text-[11px] font-semibold">
-            <button id="btn-map-roadmap" type="button" class="px-2.5 py-1 rounded-[8px] bg-[#F5F6F8] text-[#0B0C0E] font-bold transition">
+        <!-- 地圖右上圖資切換 (市區 / 衛星 — 40px 容器熱區 + aria-pressed) -->
+        <div class="absolute top-2.5 right-2.5 z-10">
+          <div id="map-type-switch" data-map-type="roadmap" class="bg-[#111317]/95 p-1 rounded-[10px] border border-[#383F4B] flex items-center gap-0.5 text-xs font-semibold" role="group" aria-label="地圖圖層切換">
+            <button id="btn-map-roadmap" type="button" aria-pressed="true" class="h-8 px-3 rounded-[7px] bg-[#F5F6F8] text-[#0B0C0E] font-extrabold transition">
               市區
             </button>
-            <button id="btn-map-satellite" type="button" class="px-2.5 py-1 rounded-[8px] text-[#A4ABB8] hover:text-[#F5F6F8] transition">
+            <button id="btn-map-satellite" type="button" aria-pressed="false" class="h-8 px-3 rounded-[7px] text-[#B0B7C3] hover:text-[#F5F6F8] font-semibold transition">
               衛星
             </button>
           </div>
         </div>
 
-        <!-- 地圖左下核心操作：跑友喊話 + 直達聊天室分頁按鈕 -->
+        <!-- 地圖左下核心操作：喊話 + 聊天室（375px 簡潔標籤防碰撞，>= 40px 熱區） -->
         <div class="absolute bottom-3 left-3 z-10 flex items-center gap-2">
-          <button id="btn-quick-shout" type="button" class="px-3.5 sm:px-4 h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs flex items-center gap-1.5 transition active:scale-95 border border-[#FF7A40]/50 whitespace-nowrap">
+          <button id="btn-quick-shout" type="button" aria-label="跑友一鍵快捷喊話" class="px-3 sm:px-4 h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs flex items-center gap-1.5 transition active:scale-95 border border-[#FF7A40]/50 whitespace-nowrap">
             <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-megaphone" /></svg>
-            <span>跑友喊話</span>
+            <span><span class="hidden sm:inline">跑友</span>喊話</span>
           </button>
 
-          <button id="btn-open-chat-tab" type="button" class="relative px-3 h-10 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#363C47] text-[#F5F6F8] font-bold text-xs flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap" title="開啟 1 小時小隊聊天室分頁">
+          <button id="btn-open-chat-tab" type="button" aria-label="開啟小隊聊天室" class="relative px-3 h-10 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#383F4B] text-[#F5F6F8] font-bold text-xs flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap" title="開啟 1 小時小隊聊天室分頁">
             <svg class="w-4 h-4 text-[#FF7A40]" aria-hidden="true"><use href="#ic-message-square" /></svg>
-            <span>聊天室</span>
+            <span>聊天<span class="hidden sm:inline">室</span></span>
             <span id="badge-map-chat-unread" class="hidden telemetry-num min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5E1A] text-[#0B0C0E] text-[10px] font-extrabold inline-flex items-center justify-center leading-none">0</span>
           </button>
         </div>
 
-        <!-- 地圖右下視野控制鍵 -->
-        <div class="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
-          <button id="btn-recenter-self" type="button" class="px-3 h-9 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#363C47] text-xs font-semibold text-[#F5F6F8] flex items-center gap-1.5 transition active:scale-95">
-            <svg class="w-3.5 h-3.5 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-crosshair" /></svg>
+        <!-- 地圖右下視野控制鍵（統一 h-10 40px 熱區、gap-2 防誤觸） -->
+        <div class="absolute bottom-3 right-3 z-10 flex flex-col gap-2">
+          <button id="btn-recenter-self" type="button" class="px-2.5 sm:px-3 h-10 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#383F4B] text-xs font-semibold text-[#F5F6F8] flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-crosshair" /></svg>
             <span>我的位置</span>
           </button>
 
-          <button id="btn-fit-all" type="button" class="px-3 h-9 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#363C47] text-xs font-semibold text-[#F5F6F8] flex items-center gap-1.5 transition active:scale-95">
-            <svg class="w-3.5 h-3.5 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-users" /></svg>
+          <button id="btn-fit-all" type="button" class="px-2.5 sm:px-3 h-10 rounded-[10px] bg-[#111317]/95 hover:bg-[#1C1F24] border border-[#383F4B] text-xs font-semibold text-[#F5F6F8] flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-users" /></svg>
             <span>全隊視野</span>
           </button>
         </div>
@@ -552,8 +552,9 @@
                   </span>
                 </button>
                 <span id="captain-badge" class="px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-[#F59E0B] text-[#0B0C0E]">你是隊長</span>
-                <button id="btn-open-captain-settings" type="button" class="px-2.5 py-0.5 rounded-[6px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] text-[#E2E6ED] border border-[#303642] transition inline-flex items-center gap-1" title="開啟小隊與系統設定">
-                  <svg class="w-3 h-3 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-settings" /></svg>
+                <span id="demo-mode-badge" class="hidden px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/35">模擬模式</span>
+                <button id="btn-open-captain-settings" type="button" class="h-8 px-2.5 rounded-[7px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] text-[#E2E6ED] border border-[#383F4B] transition inline-flex items-center gap-1" title="開啟小隊與系統設定">
+                  <svg class="w-3 h-3 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-settings" /></svg>
                   <span>設定</span>
                 </button>
               </div>
@@ -576,11 +577,11 @@
           <span>邀請跑友加入（QR Code / 房間密碼）</span>
         </button>
 
-        <!-- 三大關鍵數據 KPI 方塊（瑞士左對齊 + 統一灰階 SVG，取消彩虹色） -->
+        <!-- 三大關鍵數據 KPI 方塊（瑞士左對齊 + 高對比陽光校準） -->
         <div class="grid grid-cols-3 gap-2.5">
           <div class="bg-[#1C1F24] border border-[#262A32] rounded-[10px] p-3 text-left">
             <div class="flex items-center gap-1.5 mb-1">
-              <svg class="w-3.5 h-3.5 text-[#707887]" aria-hidden="true"><use href="#ic-flag" /></svg>
+              <svg class="w-3.5 h-3.5 text-[#8B94A5]" aria-hidden="true"><use href="#ic-flag" /></svg>
               <span class="telemetry-label">團隊里程</span>
             </div>
             <div id="stat-team-distance" class="telemetry-num text-lg sm:text-[22px] font-extrabold text-[#F5F6F8] leading-tight">0.0 km</div>
@@ -588,7 +589,7 @@
 
           <div class="bg-[#1C1F24] border border-[#262A32] rounded-[10px] p-3 text-left">
             <div class="flex items-center gap-1.5 mb-1">
-              <svg class="w-3.5 h-3.5 text-[#707887]" aria-hidden="true"><use href="#ic-activity" /></svg>
+              <svg class="w-3.5 h-3.5 text-[#8B94A5]" aria-hidden="true"><use href="#ic-activity" /></svg>
               <span class="telemetry-label">持續分享</span>
             </div>
             <div id="stat-active-runners" class="telemetry-num text-lg sm:text-[22px] font-extrabold text-[#F5F6F8] leading-tight">1 人</div>
@@ -596,36 +597,54 @@
 
           <div class="bg-[#1C1F24] border border-[#262A32] rounded-[10px] p-3 text-left">
             <div class="flex items-center gap-1.5 mb-1">
-              <svg class="w-3.5 h-3.5 text-[#707887]" aria-hidden="true"><use href="#ic-users" /></svg>
+              <svg class="w-3.5 h-3.5 text-[#8B94A5]" aria-hidden="true"><use href="#ic-users" /></svg>
               <span class="telemetry-label">在線人數</span>
             </div>
             <div class="telemetry-num text-lg sm:text-[22px] font-extrabold text-[#F5F6F8] leading-tight">
-              <span id="stat-online-num" class="text-[#22C55E]">1</span><span class="text-[#707887] text-sm font-semibold"> / 10</span>
+              <span id="stat-online-num" class="text-[#4ADE80]">1</span><span class="text-[#8B94A5] text-sm font-semibold"> / 10</span>
             </div>
           </div>
         </div>
 
-        <!-- 排行榜區塊 -->
+        <!-- 排行榜區塊（含 3 段式 里程 / 配速 / 時速 排序切換器） -->
         <div class="pt-1 space-y-2.5">
-          <div class="flex items-end justify-between text-xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div>
               <div class="flex items-center gap-1.5 font-bold text-[#F5F6F8] text-xs sm:text-sm">
                 <svg class="w-4 h-4 text-[#FF7A40]" aria-hidden="true"><use href="#ic-trophy" /></svg>
-                <span>跑友里程排行榜</span>
+                <span>跑友排行榜</span>
               </div>
-              <p class="text-[11px] text-[#707887] mt-0.5">點選跑友卡片可立即聚焦隊友地圖位置</p>
+              <p class="text-[11px] text-[#8B94A5] mt-0.5">點選跑友卡片可聚焦隊友地圖位置，切換指標即時排序</p>
             </div>
-            <span class="telemetry-label">配速 / 里程</span>
+
+            <!-- 3 段式排序切換器（里程 / 配速 / 時速） -->
+            <div id="leaderboard-sort-bar" class="grid grid-cols-3 sm:inline-flex items-center p-0.5 rounded-[9px] bg-[#0B0C0E] border border-[#262A32] gap-0.5 flex-shrink-0" role="group" aria-label="排行榜排序方式">
+              <button id="btn-sort-distance" type="button" data-sort="distance" aria-pressed="true" class="h-9 sm:h-8 px-3 rounded-[7px] text-xs font-extrabold bg-[#FF5E1A] text-[#0B0C0E] transition whitespace-nowrap">
+                里程
+              </button>
+              <button id="btn-sort-pace" type="button" data-sort="pace" aria-pressed="false" class="h-9 sm:h-8 px-3 rounded-[7px] text-xs font-semibold text-[#B0B7C3] hover:text-[#F5F6F8] transition whitespace-nowrap">
+                配速
+              </button>
+              <button id="btn-sort-speed" type="button" data-sort="speed" aria-pressed="false" class="h-9 sm:h-8 px-3 rounded-[7px] text-xs font-semibold text-[#B0B7C3] hover:text-[#F5F6F8] transition whitespace-nowrap">
+                時速
+              </button>
+            </div>
           </div>
 
           <!-- 跑友列表 (安全 DOM 動態注入) -->
           <div id="leaderboard-container" class="space-y-2"></div>
+
+          <!-- 單人 1/10 邊界邀請引導條（僅 1 人時顯示） -->
+          <div id="leaderboard-solo-hint" class="hidden border border-dashed border-[#383F4B] bg-[#101216] rounded-[10px] px-3 py-2.5 flex items-center gap-2 text-xs text-[#B0B7C3]">
+            <svg class="w-4 h-4 text-[#FF7A40] flex-shrink-0" aria-hidden="true"><use href="#ic-user-plus" /></svg>
+            <span>目前隊伍僅有 <span class="telemetry-num font-bold text-[#F5F6F8]">1 / 10</span> 人在線，點擊上方「邀請跑友」分享 QR Code 即可同圖開跑。</span>
+          </div>
         </div>
 
         <!-- 底部退出小隊區 -->
-        <div class="pt-3 border-t border-[#262A32] flex items-center justify-between text-xs text-[#707887] flex-wrap gap-2">
-          <div>小隊代碼：<span id="footer-room-id" class="telemetry-num text-[#A4ABB8]">RUN-888</span></div>
-          <button id="btn-leave-team" type="button" class="px-3.5 h-9 rounded-[10px] border border-[#EF4444]/35 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] font-bold flex items-center gap-1.5 transition active:scale-95">
+        <div class="pt-3 border-t border-[#262A32] flex items-center justify-between text-xs text-[#8B94A5] flex-wrap gap-2">
+          <div>小隊代碼：<span id="footer-room-id" class="telemetry-num text-[#B0B7C3]">RUN-888</span></div>
+          <button id="btn-leave-team" type="button" class="px-3.5 h-10 rounded-[10px] border border-[#EF4444]/45 bg-[#EF4444]/12 hover:bg-[#EF4444]/22 text-[#F87171] font-bold flex items-center gap-1.5 transition active:scale-95">
             <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-logout" /></svg>
             <span>主動退出小隊</span>
           </button>
@@ -672,16 +691,20 @@
             </div>
           </div>
 
-          <!-- 右側：1 小時訊息數與篩選切換（全部 / 喊話動態） -->
-          <div class="flex items-center justify-between sm:justify-end gap-2 flex-shrink-0">
-            <span class="text-[11px] text-[#707887] whitespace-nowrap">
+          <!-- 右側：語音朗讀同步鈕、1 小時訊息數與篩選切換（全部 / 喊話動態） -->
+          <div class="flex items-center justify-between sm:justify-end gap-2 flex-wrap flex-shrink-0">
+            <button id="btn-chat-toggle-tts" type="button" aria-pressed="true" class="h-8 px-2.5 rounded-[8px] text-[11px] font-bold bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 inline-flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="切換自動語音朗讀">
+              <span id="chat-tts-icon" class="inline-flex items-center"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-volume-on" /></svg></span>
+              <span id="chat-tts-text">語音開</span>
+            </button>
+            <span class="text-[11px] text-[#8B94A5] whitespace-nowrap">
               近 1 小時 <span id="chat-msg-count" class="telemetry-num font-bold text-[#F5F6F8]">0 則</span>
             </span>
             <div class="flex items-center p-0.5 rounded-[9px] bg-[#0B0C0E] border border-[#262A32] gap-0.5" role="group" aria-label="聊天訊息篩選">
-              <button id="btn-chat-filter-all" type="button" aria-pressed="true" class="px-2.5 py-1 rounded-[7px] text-[11px] font-bold bg-[#23272F] text-[#F5F6F8] border border-[#363C47] whitespace-nowrap transition">
+              <button id="btn-chat-filter-all" type="button" aria-pressed="true" class="h-8 px-2.5 rounded-[7px] text-[11px] font-bold bg-[#23272F] text-[#F5F6F8] border border-[#383F4B] whitespace-nowrap transition">
                 全部
               </button>
-              <button id="btn-chat-filter-shout" type="button" aria-pressed="false" class="px-2.5 py-1 rounded-[7px] text-[11px] font-semibold text-[#A4ABB8] hover:text-[#F5F6F8] border border-transparent whitespace-nowrap transition">
+              <button id="btn-chat-filter-shout" type="button" aria-pressed="false" class="h-8 px-2.5 rounded-[7px] text-[11px] font-semibold text-[#B0B7C3] hover:text-[#F5F6F8] border border-transparent whitespace-nowrap transition">
                 喊話動態
               </button>
             </div>
@@ -707,22 +730,22 @@
 
         <!-- 底部輸入與快捷回覆區 -->
         <div class="border-t border-[#262A32] bg-[#141619] p-3 sm:p-3.5 space-y-2.5">
-          <!-- 4 組實用快捷回覆晶片（中性霧面石墨，無彩虹色無 Emoji） -->
+          <!-- 4 組實用快捷回覆晶片（h-9 36px 單手熱區，中性霧面石墨） -->
           <div id="chat-quick-replies" class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" class="btn-chat-quick-reply px-2.5 py-1.5 rounded-[8px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] transition active:scale-95" data-reply="剛到集合點">剛到集合點</button>
-            <button type="button" class="btn-chat-quick-reply px-2.5 py-1.5 rounded-[8px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] transition active:scale-95" data-reply="我在後方追上">我在後方追上</button>
-            <button type="button" class="btn-chat-quick-reply px-2.5 py-1.5 rounded-[8px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] transition active:scale-95" data-reply="已到補給站">已到補給站</button>
-            <button type="button" class="btn-chat-quick-reply px-2.5 py-1.5 rounded-[8px] text-[11px] font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#303642] text-[#E2E6ED] transition active:scale-95" data-reply="收到 OK">收到 OK</button>
+            <button type="button" class="btn-chat-quick-reply h-9 px-3 rounded-[8px] text-xs font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] transition active:scale-95" data-reply="剛到集合點">剛到集合點</button>
+            <button type="button" class="btn-chat-quick-reply h-9 px-3 rounded-[8px] text-xs font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] transition active:scale-95" data-reply="我在後方追上">我在後方追上</button>
+            <button type="button" class="btn-chat-quick-reply h-9 px-3 rounded-[8px] text-xs font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] transition active:scale-95" data-reply="已到補給站">已到補給站</button>
+            <button type="button" class="btn-chat-quick-reply h-9 px-3 rounded-[8px] text-xs font-semibold bg-[#1C1F24] hover:bg-[#23272F] border border-[#383F4B] text-[#E2E6ED] transition active:scale-95" data-reply="收到 OK">收到 OK</button>
           </div>
 
-          <!-- 輸入欄與送出按鈕 -->
+          <!-- 輸入欄與送出按鈕（h-11 44px 主操作拇指熱區） -->
           <div class="flex items-center gap-2">
             <div class="relative flex-1 min-w-0">
               <input id="chat-input" type="text" maxlength="200" autocomplete="off" placeholder="輸入隊伍訊息（保留 1 小時，Enter 送出）..."
-                     class="w-full h-10 pl-3 pr-14 rounded-[10px] bg-[#0E1013] border border-[#303642] focus:border-[#FF5E1A] focus:outline-none text-sm text-[#F5F6F8] placeholder-[#707887]">
-              <span id="chat-char-count" class="telemetry-num text-[10px] text-[#707887] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">0 / 200</span>
+                     class="w-full h-11 pl-3 pr-16 rounded-[10px] bg-[#0E1013] border border-[#383F4B] focus:border-[#FF5E1A] focus:outline-none text-sm text-[#F5F6F8] placeholder-[#8B94A5]">
+              <span id="chat-char-count" class="telemetry-num text-[10px] text-[#8B94A5] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">0 / 200</span>
             </div>
-            <button id="btn-chat-send" type="button" class="px-4 h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs inline-flex items-center gap-1.5 transition active:scale-95 flex-shrink-0 whitespace-nowrap">
+            <button id="btn-chat-send" type="button" class="px-4 h-11 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs inline-flex items-center gap-1.5 transition active:scale-95 flex-shrink-0 whitespace-nowrap">
               <span>送出</span>
               <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-send" /></svg>
             </button>
@@ -747,7 +770,7 @@
             <p class="text-[11px] text-[#A4ABB8]">儲存後保留於本機，下次開啟直接套用</p>
           </div>
         </div>
-        <button id="btn-close-nickname-modal" type="button" class="text-[#A4ABB8] hover:text-[#F5F6F8] p-1 rounded-[8px] hover:bg-[#1C1F24] transition" aria-label="關閉">
+        <button id="btn-close-nickname-modal" type="button" class="w-9 h-9 text-[#B0B7C3] hover:text-[#F5F6F8] rounded-[8px] hover:bg-[#1C1F24] flex items-center justify-center transition" aria-label="關閉">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-x" /></svg>
         </button>
       </div>
@@ -859,7 +882,7 @@
             <p class="text-[11px] text-[#707887]">管理小隊房號、個人跑友名片、關屏定位與快取</p>
           </div>
         </div>
-        <button id="btn-close-captain-settings" type="button" class="text-[#A4ABB8] hover:text-[#F5F6F8] p-1.5 rounded-[8px] hover:bg-[#1C1F24] transition" aria-label="關閉">
+        <button id="btn-close-captain-settings" type="button" class="w-9 h-9 text-[#B0B7C3] hover:text-[#F5F6F8] rounded-[8px] hover:bg-[#1C1F24] flex items-center justify-center transition" aria-label="關閉">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-x" /></svg>
         </button>
       </div>
@@ -875,8 +898,8 @@
           </span>
         </div>
 
-        <div id="settings-team-teammate-notice" class="p-2.5 rounded-[10px] bg-[#141619] border border-[#303642] text-[#A4ABB8] text-[11px] hidden flex items-start gap-2">
-          <svg class="w-3.5 h-3.5 text-[#F59E0B] mt-0.5 flex-shrink-0" aria-hidden="true"><use href="#ic-lock" /></svg>
+        <div id="settings-team-teammate-notice" class="p-2.5 rounded-[10px] bg-[#141619] border border-[#383F4B] border-l-[3px] border-l-[#F59E0B] text-[#B0B7C3] text-[11px] hidden flex items-start gap-2">
+          <svg class="w-3.5 h-3.5 text-[#FBBF24] mt-0.5 flex-shrink-0" aria-hidden="true"><use href="#ic-lock" /></svg>
           <span>您目前為隊友，僅隊長具備修改房間名稱、代碼與密碼權限。您可於下方編輯個人跑友名片。</span>
         </div>
 
@@ -986,29 +1009,57 @@
         </div>
       </div>
 
+      <!-- 區塊三之二：離線 / 模擬小隊情境測試（對接 mock_squad_data.json） -->
+      <div id="settings-demo-section" class="bg-[#1C1F24] border border-[#262A32] rounded-[12px] p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-bold text-[#F5F6F8]">
+            <svg class="w-4 h-4 text-[#FBBF24]" aria-hidden="true"><use href="#ic-activity" /></svg>
+            <span>模擬情境載入（離線 / 測試用）</span>
+          </div>
+          <span class="telemetry-label">MOCK DATA</span>
+        </div>
+        <p class="text-[11px] text-[#8B94A5] leading-relaxed">
+          可免連線一鍵載入多跑友團跑、單人 1/10 邊界、受保護密碼房或切換隊友唯讀視角。
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-demo-load-squad" type="button" class="h-9 px-2.5 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] border border-[#383F4B] text-[#F5F6F8] text-xs font-semibold transition active:scale-95">
+            6 人模擬跑團
+          </button>
+          <button id="btn-demo-load-solo" type="button" class="h-9 px-2.5 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] border border-[#383F4B] text-[#F5F6F8] text-xs font-semibold transition active:scale-95">
+            單人 1/10 邊界
+          </button>
+          <button id="btn-demo-test-protected" type="button" class="h-9 px-2.5 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] border border-[#383F4B] text-[#FBBF24] text-xs font-semibold transition active:scale-95">
+            測試密碼房 SEC-520
+          </button>
+          <button id="btn-demo-toggle-role" type="button" class="h-9 px-2.5 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] border border-[#383F4B] text-[#B0B7C3] text-xs font-semibold transition active:scale-95">
+            切換隊長 / 隊友
+          </button>
+        </div>
+      </div>
+
       <!-- 區塊四：退出目前小隊 -->
       <div class="bg-[#1C1F24] border border-[#262A32] rounded-[12px] p-3.5 space-y-2">
         <div class="flex items-center gap-1.5 text-xs font-bold text-[#F5F6F8]">
-          <svg class="w-4 h-4 text-[#A4ABB8]" aria-hidden="true"><use href="#ic-logout" /></svg>
+          <svg class="w-4 h-4 text-[#B0B7C3]" aria-hidden="true"><use href="#ic-logout" /></svg>
           <span>退出目前小隊</span>
         </div>
-        <p class="text-[11px] text-[#707887]">退出小隊後將停止即時廣播並產生新房號。</p>
-        <button id="btn-settings-leave-team" type="button" class="w-full h-9 rounded-[10px] bg-[#EF4444]/12 hover:bg-[#EF4444]/20 border border-[#EF4444]/35 text-[#EF4444] font-bold text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
+        <p class="text-[11px] text-[#8B94A5]">退出小隊後將停止即時廣播並產生新房號。</p>
+        <button id="btn-settings-leave-team" type="button" class="w-full h-10 rounded-[10px] bg-[#EF4444]/12 hover:bg-[#EF4444]/22 border border-[#EF4444]/45 text-[#F87171] font-bold text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
           <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-logout" /></svg>
           <span>退出目前小隊</span>
         </button>
       </div>
 
       <!-- 區塊五：清除快取與 Cookie（危險區細框標示） -->
-      <div class="bg-[#1C1F24] border border-[#EF4444]/40 border-l-[3px] border-l-[#EF4444] rounded-[12px] p-3.5 space-y-2">
-        <div class="flex items-center gap-1.5 text-xs font-bold text-[#EF4444]">
+      <div class="bg-[#1C1F24] border border-[#EF4444]/45 border-l-[3px] border-l-[#EF4444] rounded-[12px] p-3.5 space-y-2">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-[#F87171]">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-trash" /></svg>
           <span>清除快取檔案與 Cookie</span>
         </div>
-        <p class="text-[11px] text-[#707887] leading-relaxed">
-          若版本或小隊設定因瀏覽器快取未更新，可清除快取並重新載入（個人暱稱將自動保留）。
+        <p class="text-[11px] text-[#8B94A5] leading-relaxed">
+          若版本或小隊設定因瀏覽器快取未更新，可清除快取並重新載入（個人暱稱、頭像與色彩將自動保留）。
         </p>
-        <button id="btn-clear-app-cache" type="button" class="w-full h-10 rounded-[10px] bg-[#EF4444] hover:bg-[#DC2626] text-[#F5F6F8] font-bold text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
+        <button id="btn-clear-app-cache" type="button" class="w-full h-10 rounded-[10px] bg-[#DC2626] hover:bg-[#B91C1C] text-[#FFFFFF] font-bold text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
           <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-trash" /></svg>
           <span>清除所有快取和 Cookie 並重整</span>
         </button>
@@ -1019,27 +1070,30 @@
   <!-- ========================================================================= -->
   <!-- 8. 密碼驗證彈窗 (Password Verification Modal) -->
   <!-- ========================================================================= -->
-  <div id="password-modal" class="fixed inset-0 bg-[#060709]/82 z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-[#141619] border border-[#303642] rounded-[18px] max-w-xs w-full p-6 space-y-4 text-center shadow-[0_8px_24px_rgba(0,0,0,0.48)]">
-      <div class="w-11 h-11 rounded-[12px] bg-[#F59E0B]/15 border border-[#F59E0B]/35 text-[#F59E0B] flex items-center justify-center mx-auto">
+  <div id="password-modal" class="fixed inset-0 bg-[#060709]/84 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-[#141619] border border-[#383F4B] rounded-[18px] max-w-xs w-full p-6 space-y-4 text-center shadow-[0_8px_24px_rgba(0,0,0,0.48)]">
+      <div class="w-11 h-11 rounded-[12px] bg-[#F59E0B]/15 border border-[#F59E0B]/35 text-[#FBBF24] flex items-center justify-center mx-auto">
         <svg class="w-5 h-5" aria-hidden="true"><use href="#ic-lock" /></svg>
       </div>
       <div>
         <h3 class="text-base font-bold text-[#F5F6F8]">此小隊已設定入隊密碼</h3>
-        <p id="pwd-modal-room-name" class="text-xs text-[#A4ABB8] mt-1">小隊：跑友即時小隊</p>
+        <p id="pwd-modal-room-name" class="text-xs text-[#B0B7C3] mt-1">小隊：跑友即時小隊</p>
       </div>
 
       <div>
         <input id="input-verify-password" type="password" maxlength="12" placeholder="請輸入 4~12 位密碼"
-               class="w-full px-3.5 py-2.5 rounded-[10px] bg-[#0E1013] border border-[#303642] text-[#F59E0B] text-center telemetry-num text-base tracking-widest focus:outline-none focus:border-[#FF5E1A]">
-        <p id="pwd-error-msg" class="text-[11px] text-[#EF4444] mt-1.5 hidden">密碼錯誤，請重新輸入</p>
+               class="w-full h-11 px-3.5 rounded-[10px] bg-[#0E1013] border border-[#383F4B] text-[#FBBF24] text-center telemetry-num text-base tracking-widest focus:outline-none focus:border-[#FF5E1A]">
+        <p id="pwd-error-msg" class="text-xs font-semibold text-[#F87171] mt-2 hidden flex items-center justify-center gap-1" role="alert">
+          <svg class="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true"><use href="#ic-alert-triangle" /></svg>
+          <span id="pwd-error-text">密碼錯誤，請重新確認小隊密碼</span>
+        </p>
       </div>
 
       <div class="space-y-2">
-        <button id="btn-confirm-verify-pwd" type="button" class="w-full h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs transition active:scale-95">
+        <button id="btn-confirm-verify-pwd" type="button" class="w-full h-11 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs transition active:scale-95">
           確認解鎖進入
         </button>
-        <button id="btn-cancel-verify-pwd" type="button" class="w-full h-9 rounded-[10px] border border-[#303642] text-[#A4ABB8] hover:text-[#F5F6F8] text-xs hover:bg-[#1C1F24] transition">
+        <button id="btn-cancel-verify-pwd" type="button" class="w-full h-10 rounded-[10px] border border-[#383F4B] text-[#B0B7C3] hover:text-[#F5F6F8] text-xs hover:bg-[#1C1F24] transition">
           取消
         </button>
       </div>
@@ -1047,95 +1101,110 @@
   </div>
 
   <!-- ========================================================================= -->
-  <!-- 9. 口袋黑屏模式覆蓋層 (OLED 純黑關閉像素) -->
+  <!-- 9. 口袋黑屏模式覆蓋層 (OLED 純黑關閉像素 + 單擊微提示 + 雙擊喚醒) -->
   <!-- ========================================================================= -->
-  <div id="pocket-black-screen" class="hidden">
-    <div class="text-center space-y-3 p-6">
-      <svg class="w-10 h-10 text-[#525866] mx-auto" aria-hidden="true"><use href="#ic-lock" /></svg>
-      <p class="text-sm font-semibold text-[#707887]">口袋省電與防誤觸中</p>
-      <p class="text-xs text-[#525866] telemetry-num">GPS BACKGROUND TRACKING ACTIVE</p>
-      <p class="text-[11px] text-[#A4ABB8] pt-4">連點兩下螢幕任意處喚醒</p>
+  <div id="pocket-black-screen" class="hidden" role="dialog" aria-modal="true" aria-label="口袋省電與防誤觸黑屏">
+    <div class="text-center space-y-3 p-6 max-w-xs">
+      <svg class="w-11 h-11 text-[#525866] mx-auto" aria-hidden="true"><use href="#ic-lock" /></svg>
+      <p class="text-sm font-semibold text-[#8B94A5]">口袋省電防誤觸中</p>
+      <p class="text-[11px] text-[#525866] telemetry-num">GPS BACKGROUND TRACKING · LIVE</p>
+      <div class="pt-3">
+        <span id="pocket-wake-hint" class="inline-block px-4 py-2 rounded-full border border-[#262A32] bg-[#0B0C0E] text-xs font-semibold text-[#B0B7C3]">
+          連點兩下螢幕任意處喚醒
+        </span>
+      </div>
     </div>
   </div>
 
   <!-- ========================================================================= -->
-  <!-- 9.5 跑友一鍵快捷喊話彈窗 (Quick Shout Sheet - 去彩虹化) -->
+  <!-- 9.5 跑友一鍵快捷喊話彈窗 (Quick Shout Sheet - 去彩虹化 + 50字計數 + 對象條) -->
   <!-- ========================================================================= -->
-  <div id="quick-shout-modal" class="fixed inset-0 bg-[#060709]/82 z-50 flex items-center justify-center p-3.5 sm:p-4 hidden">
-    <div class="bg-[#141619] border border-[#303642] rounded-[18px] max-w-sm w-full p-4 sm:p-5 shadow-[0_8px_24px_rgba(0,0,0,0.48)] space-y-3.5 text-left">
+  <div id="quick-shout-modal" class="fixed inset-0 bg-[#060709]/84 z-50 flex items-center justify-center p-3.5 sm:p-4 hidden">
+    <div class="bg-[#141619] border border-[#383F4B] rounded-[18px] max-w-sm w-full p-4 sm:p-5 shadow-[0_8px_24px_rgba(0,0,0,0.48)] space-y-3.5 text-left">
       <!-- 標題列 -->
       <div class="flex items-center justify-between border-b border-[#262A32] pb-2.5">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-[8px] bg-[#FF5E1A]/15 border border-[#FF5E1A]/40 text-[#FF7A40] flex items-center justify-center">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-[8px] bg-[#FF5E1A]/15 border border-[#FF5E1A]/40 text-[#FF7A40] flex items-center justify-center flex-shrink-0">
             <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-megaphone" /></svg>
           </div>
-          <div>
+          <div class="min-w-0">
             <h3 class="text-sm sm:text-base font-extrabold text-[#F5F6F8]">跑友一鍵快捷喊話</h3>
-            <p class="text-[11px] text-[#A4ABB8]">立即向小隊廣播並透過語音朗讀提示</p>
+            <p class="text-[11px] text-[#B0B7C3] truncate">立即廣播並留存近 1 小時動態與語音提示</p>
           </div>
         </div>
-        <button id="btn-close-quick-shout" type="button" class="text-[#A4ABB8] hover:text-[#F5F6F8] p-1.5 rounded-[8px] hover:bg-[#1C1F24] transition" aria-label="關閉">
+        <button id="btn-close-quick-shout" type="button" class="w-9 h-9 text-[#B0B7C3] hover:text-[#F5F6F8] rounded-[8px] hover:bg-[#1C1F24] flex items-center justify-center flex-shrink-0 transition" aria-label="關閉">
           <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-x" /></svg>
+        </button>
+      </div>
+
+      <!-- 指定喊話對象提示條（僅指定隊友時顯示） -->
+      <div id="shout-target-bar" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-[#FF5E1A]/12 border border-[#FF5E1A]/45 text-xs">
+        <span id="shout-target-label" class="font-bold text-[#FF7A40] truncate">喊話對象：全隊</span>
+        <button id="btn-shout-reset-all" type="button" class="px-2 py-1 rounded-[6px] bg-[#1C1F24] hover:bg-[#23272F] text-[#F5F6F8] border border-[#383F4B] text-[11px] font-semibold flex-shrink-0 transition">
+          切回全隊
         </button>
       </div>
 
       <!-- 語音朗讀與試聽列 -->
       <div class="flex items-center justify-between px-3 py-2 rounded-[10px] bg-[#1C1F24] border border-[#262A32] text-xs gap-2">
         <span class="text-[#E2E6ED] font-semibold flex items-center gap-1.5">
-          <span id="tts-icon" class="inline-flex items-center text-[#22C55E]">
+          <span id="tts-icon" class="inline-flex items-center text-[#4ADE80]">
             <svg class="w-4 h-4" aria-hidden="true"><use href="#ic-volume-on" /></svg>
           </span>
           <span>自動語音朗讀</span>
         </span>
         <div class="flex items-center gap-1.5">
-          <button id="btn-test-speech" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] text-[#F5F6F8] border border-[#363C47] inline-flex items-center gap-1 transition active:scale-95" title="點擊測試音效與朗讀">
+          <button id="btn-test-speech" type="button" class="h-8 text-[11px] font-bold px-2.5 rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] text-[#F5F6F8] border border-[#383F4B] inline-flex items-center gap-1 transition active:scale-95" title="點擊測試音效與朗讀">
             <svg class="w-3 h-3 text-[#FF7A40]" aria-hidden="true"><use href="#ic-play" /></svg>
             <span>試聽</span>
           </button>
-          <button id="btn-toggle-tts" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-[8px] bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 transition">
+          <button id="btn-toggle-tts" type="button" aria-pressed="true" class="h-8 text-[11px] font-bold px-2.5 rounded-[8px] bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 transition">
             已開啟
           </button>
         </div>
       </div>
 
-      <!-- 6 大快捷跑步情境片語（去彩虹化：一般中性石墨 / 警示琥珀 / 緊急紅） -->
+      <!-- 6 大快捷跑步情境片語（去彩虹化：4 中性石墨 / 1 琥珀路況 / 1 緊急紅 SOS，統一 h-11 44px） -->
       <div class="space-y-1.5">
         <label class="telemetry-label block">常用快捷跑步片語</label>
         <div class="grid grid-cols-2 gap-2 text-xs font-bold">
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#303642] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="大家加油！最後衝刺！" data-type="cheer">
-            <svg class="w-4 h-4 text-[#A4ABB8] flex-shrink-0" aria-hidden="true"><use href="#ic-bolt" /></svg>
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="大家加油！最後衝刺！" data-type="cheer">
+            <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-bolt" /></svg>
             <span class="truncate">加油衝刺</span>
           </button>
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#303642] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="等我一下！放慢配速" data-type="wait">
-            <svg class="w-4 h-4 text-[#A4ABB8] flex-shrink-0" aria-hidden="true"><use href="#ic-hand-stop" /></svg>
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="等我一下！放慢配速" data-type="wait">
+            <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-hand-stop" /></svg>
             <span class="truncate">等我一下</span>
           </button>
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#303642] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="我在補給站等大家" data-type="supply">
-            <svg class="w-4 h-4 text-[#A4ABB8] flex-shrink-0" aria-hidden="true"><use href="#ic-droplet" /></svg>
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="我在補給站等大家" data-type="supply">
+            <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-droplet" /></svg>
             <span class="truncate">補給站見</span>
           </button>
           <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 border border-[#F59E0B]/45 text-[#FBBF24] flex items-center gap-2 transition active:scale-95 text-left" data-shout="注意前方路況，小心紅燈！" data-type="warning">
-            <svg class="w-4 h-4 text-[#F59E0B] flex-shrink-0" aria-hidden="true"><use href="#ic-alert-triangle" /></svg>
+            <svg class="w-4 h-4 text-[#FBBF24] flex-shrink-0" aria-hidden="true"><use href="#ic-alert-triangle" /></svg>
             <span class="truncate">注意路況</span>
           </button>
-          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#303642] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="即將抵達折返點！" data-type="turnaround">
-            <svg class="w-4 h-4 text-[#A4ABB8] flex-shrink-0" aria-hidden="true"><use href="#ic-refresh" /></svg>
+          <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#1C1F24] hover:bg-[#252930] border border-[#383F4B] text-[#F5F6F8] flex items-center gap-2 transition active:scale-95 text-left" data-shout="即將抵達折返點！" data-type="turnaround">
+            <svg class="w-4 h-4 text-[#B0B7C3] flex-shrink-0" aria-hidden="true"><use href="#ic-refresh" /></svg>
             <span class="truncate">準備折返</span>
           </button>
           <button type="button" class="btn-shout-option h-11 px-3 rounded-[10px] bg-[#EF4444]/16 hover:bg-[#EF4444]/25 border border-[#EF4444]/65 text-[#FCA5A5] font-extrabold flex items-center gap-2 transition active:scale-95 text-left" data-shout="需要協助！我抽筋了！" data-type="sos">
-            <svg class="w-4 h-4 text-[#EF4444] flex-shrink-0" aria-hidden="true"><use href="#ic-sos" /></svg>
+            <svg class="w-4 h-4 text-[#F87171] flex-shrink-0" aria-hidden="true"><use href="#ic-sos" /></svg>
             <span class="truncate">抽筋求助</span>
           </button>
         </div>
       </div>
 
-      <!-- 自訂喊話輸入列 -->
+      <!-- 自訂喊話輸入列（統一 50 字上限 + 即時字數計數） -->
       <div class="space-y-1.5 pt-1">
-        <label for="input-custom-shout" class="telemetry-label block">或輸入自訂喊話</label>
+        <div class="flex items-center justify-between">
+          <label for="input-custom-shout" class="telemetry-label">或輸入自訂喊話</label>
+          <span id="custom-shout-char-count" class="telemetry-num text-[10px] text-[#8B94A5]">0 / 50</span>
+        </div>
         <div class="flex gap-2">
-          <input id="input-custom-shout" type="text" maxlength="30" placeholder="例如：前面超商買水等你們"
-                 class="flex-1 px-3 py-2 rounded-[10px] bg-[#0E1013] border border-[#303642] text-[#F5F6F8] focus:outline-none focus:border-[#FF5E1A] text-xs font-medium">
-          <button id="btn-send-custom-shout" type="button" class="px-3.5 h-10 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs transition active:scale-95 flex items-center gap-1.5 flex-shrink-0">
+          <input id="input-custom-shout" type="text" maxlength="50" placeholder="例如：前面超商買水等你們"
+                 class="flex-1 h-11 px-3 rounded-[10px] bg-[#0E1013] border border-[#383F4B] text-[#F5F6F8] placeholder-[#8B94A5] focus:outline-none focus:border-[#FF5E1A] text-xs font-medium">
+          <button id="btn-send-custom-shout" type="button" class="px-4 h-11 rounded-[10px] bg-[#FF5E1A] hover:bg-[#E85212] text-[#0B0C0E] font-extrabold text-xs transition active:scale-95 flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap">
             <span>發送</span>
             <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#ic-send" /></svg>
           </button>
@@ -1150,6 +1219,6 @@
   <div id="toast-container" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
 
   <!-- 載入核心模組 (含快取破除參數) -->
-  <script type="module" src="js/app.js?v=20261201_chat_sync"></script>
+  <script type="module" src="js/app.js?v=20261201_v2"></script>
 </body>
 </html>

@@ -246,7 +246,7 @@ class ChatController {
   /**
    * 綁定當前小隊房間並啟動 1 小時紀錄載入、雙軌雲端訂閱與 60 秒過期修剪排程
    */
-  attachRoom(roomId, roomName, selfRunner) {
+  attachRoom(roomId, roomName, selfRunner, options = {}) {
     if (!roomId) return;
 
     const isRoomChanged = this.roomId !== roomId;
@@ -254,7 +254,7 @@ class ChatController {
     this.roomName = roomName || '跑友即時小隊';
     this.selfRunner = selfRunner ? { ...selfRunner } : null;
     this.messagesMap.clear();
-    if (isRoomChanged || !this.roomJoinedAt) {
+    if (isRoomChanged || !this.roomJoinedAt || options.skipCloud) {
       this.roomJoinedAt = Date.now();
       this.unreadCount = 0;
       this.historyBannerCount = 0;
@@ -268,15 +268,17 @@ class ChatController {
       this.elements.roomCode.textContent = this.roomId;
     }
 
-    // 1. 立即載入本機 1 小時紀錄，讓剛進房的跑友零延遲看見先前情況
-    const localHistory = this.loadLocalMessages(roomId);
-    localHistory.forEach((msg) => {
-      this.messagesMap.set(msg.id, msg);
-    });
+    // 1. 立即載入本機 1 小時紀錄（模擬模式略過舊快取，由 loadMockMessages 接管）
+    if (!options.skipCloud) {
+      const localHistory = this.loadLocalMessages(roomId);
+      localHistory.forEach((msg) => {
+        this.messagesMap.set(msg.id, msg);
+      });
+    }
 
     this.recomputeHistoryBannerCount();
 
-    this.syncMode = firebaseService.isInitialized ? 'cloud' : 'local';
+    this.syncMode = (!options.skipCloud && firebaseService.isInitialized) ? 'cloud' : 'local';
     this.renderSyncStatus();
     this.updateUnreadBadges();
     this.updateFilterButtons();
@@ -287,7 +289,7 @@ class ChatController {
     this.startPruneTimer();
 
     // 3. 嘗試訂閱 Firebase 房間共享訊息串流；若 messages 規則未部署但 Runner Relay 可用，仍維持雲端即時同步
-    if (firebaseService.isInitialized) {
+    if (!options.skipCloud && firebaseService.isInitialized) {
       const targetRoomId = roomId;
       firebaseService.subscribeToRoomMessages(targetRoomId, CHAT_WINDOW_MS, {
         onHistory: (cloudList) => {
@@ -400,20 +402,62 @@ class ChatController {
     return base.replace(/[.#$\[\]\/]/g, '_').slice(0, 64);
   }
 
+  resolveShoutType(rawShoutType, text = '') {
+    const allowed = ['cheer', 'wait', 'supply', 'warning', 'turnaround', 'sos', 'custom'];
+    if (rawShoutType && allowed.includes(rawShoutType)) return rawShoutType;
+    const t = String(text || '');
+    if (t.includes('抽筋') || t.includes('求助') || t.toUpperCase().includes('SOS')) return 'sos';
+    if (t.includes('路況') || t.includes('紅燈') || t.includes('小心')) return 'warning';
+    return null;
+  }
+
   normalizeIncomingMessage(raw, now = Date.now()) {
     if (!raw || typeof raw !== 'object') return null;
     const text = this.sanitizeMessageText(raw.text);
     if (!text || !this.isWithinOneHour(raw, now)) return null;
     const ts = this.getMessageTimestamp(raw);
+    const type = ['chat', 'shout', 'system'].includes(raw.type) ? raw.type : 'chat';
     return {
       id: this.normalizeSafeId(raw.id, 'msg', ts),
       senderId: String(raw.senderId || 'teammate'),
       senderName: sanitizeRunnerName(raw.senderName, '熱血跑友'),
       senderColor: sanitizeColor(raw.senderColor, '#FF5E1A'),
       text,
-      type: ['chat', 'shout', 'system'].includes(raw.type) ? raw.type : 'chat',
+      type,
+      shoutType: type === 'shout' ? this.resolveShoutType(raw.shoutType, text) : null,
       localTimestamp: ts
     };
+  }
+
+  /**
+   * 載入模擬資料集（mock_squad_data.json）中的相對時間訊息，自動過濾 >60 分鐘過期邊界並更新歷史橫幅
+   */
+  loadMockMessages(mockMessages = []) {
+    const now = Date.now();
+    const rawList = Array.isArray(mockMessages) ? mockMessages : [];
+    this.messagesMap.clear();
+    this.historyBannerDismissed = false;
+    this.unreadCount = 0;
+
+    const converted = rawList.map((m) => {
+      const mins = Number(m.minutesAgo);
+      const ts = Number.isFinite(mins) ? (now - mins * 60 * 1000) : this.getMessageTimestamp(m);
+      return {
+        ...m,
+        localTimestamp: ts
+      };
+    });
+
+    this.roomJoinedAt = now;
+    this.ingestRemoteMessages(converted, { isHistorical: true, suppressToast: true, source: 'mock' });
+    this.recomputeHistoryBannerCount();
+    this.renderHistoryBanner();
+    this.renderMessages(this.isChatActive);
+    this.updateUnreadBadges();
+
+    const loaded = this.messagesMap.size;
+    const filteredExpired = Math.max(0, rawList.length - loaded);
+    return { loaded, filteredExpired };
   }
 
   updateSelfProfile(selfRunner) {
@@ -485,6 +529,16 @@ class ChatController {
     const raw = this.elements.chatInput.value;
     const clean = this.sanitizeMessageText(raw);
     if (!clean) {
+      const inputEl = this.elements.chatInput;
+      inputEl.classList.remove('input-error-shake');
+      void inputEl.offsetWidth;
+      inputEl.classList.add('input-error-shake');
+      if (inputEl._errTimer) clearTimeout(inputEl._errTimer);
+      inputEl._errTimer = setTimeout(() => {
+        inputEl.classList.remove('input-error-shake');
+        inputEl._errTimer = null;
+      }, 1200);
+      inputEl.focus();
       if (this.onNotify) {
         this.onNotify('請先輸入訊息內容再送出', 'warning');
       }
@@ -501,7 +555,7 @@ class ChatController {
    * @param {string} rawText
    * @param {'chat'|'shout'|'system'} type
    * @param {Object|null} customSender
-   * @param {{ customId?: string, customTimestamp?: number, skipCloudWrite?: boolean }} options
+   * @param {{ customId?: string, customTimestamp?: number, skipCloudWrite?: boolean, shoutType?: string }} options
    */
   async sendChatMessage(rawText, type = 'chat', customSender = null, options = {}) {
     const text = this.sanitizeMessageText(rawText);
@@ -516,6 +570,7 @@ class ChatController {
     const tsCandidate = Number(options.customTimestamp);
     const now = Number.isFinite(tsCandidate) && tsCandidate > 0 ? tsCandidate : Date.now();
     const msgId = this.normalizeSafeId(options.customId, 'msg', now);
+    const safeType = ['chat', 'shout', 'system'].includes(type) ? type : 'chat';
 
     const msg = {
       id: msgId,
@@ -523,12 +578,12 @@ class ChatController {
       senderName: sanitizeRunnerName(sender.name, '熱血跑友'),
       senderColor: sanitizeColor(sender.color, '#FF5E1A'),
       text,
-      type: ['chat', 'shout', 'system'].includes(type) ? type : 'chat',
+      type: safeType,
+      shoutType: safeType === 'shout' ? this.resolveShoutType(options.shoutType, text) : null,
       localTimestamp: now
     };
 
     const isNew = !this.messagesMap.has(msg.id);
-    // 樂觀更新並寫入本機 1 小時快取
     this.messagesMap.set(msg.id, msg);
     this.saveLocalMessages(this.roomId);
 
@@ -539,7 +594,6 @@ class ChatController {
 
     this.renderMessages(this.isChatActive);
 
-    // 若 Firebase 已初始化且未指定略過雲端寫入，執行雙軌寫入（跑友 chatLog + 共享 messages）
     if (!options.skipCloudWrite && firebaseService.isInitialized) {
       const res = await firebaseService.sendRoomMessage(this.roomId, msg);
       if (res && res.ok) {
@@ -558,7 +612,7 @@ class ChatController {
 
   /**
    * 將跑友快捷/自訂喊話以確定性 ID（shout_{shout.id}）同步寫入雙軌雲端 chatLog 與 1 小時聊天室
-   * 確保後進跑友能完整載入過去 1 小時內所有隊友發過的多筆地圖喊話，且與 latestShout 零重複。
+   * 保留 shoutType 緊急分級（sos 紅 / warning 琥珀 / 一般橘）。
    */
   async recordShoutMessage(text, senderRunner = null, shoutMeta = null) {
     const rawShoutId = shoutMeta && shoutMeta.id ? String(shoutMeta.id) : null;
@@ -569,6 +623,7 @@ class ChatController {
     return this.sendChatMessage(text, 'shout', senderRunner || this.selfRunner, {
       customId: deterministicId,
       customTimestamp: shoutMeta && shoutMeta.localTimestamp ? shoutMeta.localTimestamp : undefined,
+      shoutType: shoutMeta && (shoutMeta.shoutType || shoutMeta.type) ? (shoutMeta.shoutType || shoutMeta.type) : undefined,
       skipCloudWrite: !!(shoutMeta && shoutMeta.skipCloudWrite)
     });
   }
@@ -577,9 +632,13 @@ class ChatController {
     if (!this.elements.chatCharCount || !this.elements.chatInput) return;
     const len = this.elements.chatInput.value.length;
     this.elements.chatCharCount.textContent = `${len} / ${MAX_MESSAGE_LENGTH}`;
-    this.elements.chatCharCount.className = len >= 180
-      ? 'telemetry-num text-[10px] font-bold text-[#F59E0B]'
-      : 'telemetry-num text-[10px] text-[#707887]';
+    if (len >= MAX_MESSAGE_LENGTH) {
+      this.elements.chatCharCount.className = 'telemetry-num text-[10px] font-bold text-[#F87171] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none';
+    } else if (len >= 170) {
+      this.elements.chatCharCount.className = 'telemetry-num text-[10px] font-bold text-[#FBBF24] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none';
+    } else {
+      this.elements.chatCharCount.className = 'telemetry-num text-[10px] text-[#8B94A5] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none';
+    }
   }
 
   updateUnreadBadges() {
@@ -705,44 +764,70 @@ class ChatController {
         const ts = this.getMessageTimestamp(msg);
         const safeColor = sanitizeColor(msg.senderColor, '#FF5E1A');
 
+        const shoutSeverity = isShout ? this.resolveShoutType(msg.shoutType, msg.text) : null;
+        let shoutBadge = null;
+        if (isShout) {
+          if (shoutSeverity === 'sos') {
+            shoutBadge = createSafeElement(
+              'span',
+              { class: 'inline-flex items-center gap-1 bg-[#DC2626] text-[#FFFFFF] text-[10px] font-extrabold px-1.5 py-0.5 rounded-[4px]' },
+              [createSvgIcon('ic-sos', 'w-2.5 h-2.5'), document.createTextNode('緊急求助')]
+            );
+          } else if (shoutSeverity === 'warning') {
+            shoutBadge = createSafeElement(
+              'span',
+              { class: 'inline-flex items-center gap-1 bg-[#F59E0B] text-[#0B0C0E] text-[10px] font-extrabold px-1.5 py-0.5 rounded-[4px]' },
+              [createSvgIcon('ic-alert-triangle', 'w-2.5 h-2.5'), document.createTextNode('路況警示')]
+            );
+          } else {
+            shoutBadge = createSafeElement(
+              'span',
+              { class: 'inline-flex items-center gap-1 bg-[#FF5E1A] text-[#0B0C0E] text-[10px] font-extrabold px-1.5 py-0.5 rounded-[4px]' },
+              [createSvgIcon('ic-megaphone', 'w-2.5 h-2.5'), document.createTextNode('喊話')]
+            );
+          }
+        }
+
         const headerChildren = [
           createSafeElement('span', {
             class: 'w-2 h-2 rounded-full flex-shrink-0',
             style: { backgroundColor: safeColor }
           }),
-          createSafeElement('span', { class: 'text-[11px] font-bold text-[#E2E6ED] truncate max-w-[140px]' }, msg.senderName),
+          createSafeElement('span', { class: 'text-[11px] font-bold text-[#E2E6ED] truncate max-w-[150px]' }, msg.senderName),
           isSelf
-            ? createSafeElement('span', { class: 'text-[10px] text-[#707887]' }, '(我)')
+            ? createSafeElement('span', { class: 'text-[10px] text-[#8B94A5]' }, '(我)')
             : null,
-          isShout
-            ? createSafeElement(
-                'span',
-                { class: 'inline-flex items-center gap-1 bg-[#FF5E1A] text-[#0B0C0E] text-[10px] font-extrabold px-1.5 py-0.5 rounded-[4px]' },
-                [createSvgIcon('ic-megaphone', 'w-2.5 h-2.5'), document.createTextNode('喊話')]
-              )
-            : null
+          shoutBadge
         ].filter(Boolean);
 
-        const bubbleClass = isSelf
-          ? isShout
-            ? 'max-w-[85%] sm:max-w-[75%] rounded-[12px] px-3.5 py-2.5 bg-[#1C1F24] border border-[#FF5E1A]/75 border-r-[3px] border-r-[#FF5E1A] space-y-1.5'
-            : 'max-w-[85%] sm:max-w-[75%] rounded-[12px] px-3.5 py-2.5 bg-[#1C1F24] border border-[#FF5E1A]/40 space-y-1.5'
-          : isShout
-            ? 'max-w-[85%] sm:max-w-[75%] rounded-[12px] px-3.5 py-2.5 bg-[#181B20] border border-[#FF5E1A]/55 border-l-[3px] border-l-[#FF5E1A] space-y-1.5'
-            : 'max-w-[85%] sm:max-w-[75%] rounded-[12px] px-3.5 py-2.5 bg-[#181B20] border border-[#262A32] space-y-1.5';
+        const edgeSide = isSelf ? 'border-r-[3px]' : 'border-l-[3px]';
+        const baseBg = isSelf ? 'bg-[#1C1F24]' : 'bg-[#181B20]';
+        let borderAccent = isSelf ? 'border-[#FF5E1A]/40' : 'border-[#262A32]';
+        if (isShout) {
+          if (shoutSeverity === 'sos') {
+            borderAccent = `border-[#EF4444]/65 ${edgeSide} ${isSelf ? 'border-r-[#EF4444]' : 'border-l-[#EF4444]'}`;
+          } else if (shoutSeverity === 'warning') {
+            borderAccent = `border-[#F59E0B]/60 ${edgeSide} ${isSelf ? 'border-r-[#F59E0B]' : 'border-l-[#F59E0B]'}`;
+          } else {
+            borderAccent = `border-[#FF5E1A]/60 ${edgeSide} ${isSelf ? 'border-r-[#FF5E1A]' : 'border-l-[#FF5E1A]'}`;
+          }
+        }
+
+        const bubbleClass = `max-w-[85%] sm:max-w-[75%] rounded-[12px] px-3.5 py-2.5 ${baseBg} border ${borderAccent} space-y-1.5`;
 
         return createSafeElement(
           'div',
           {
             class: `flex flex-col ${isSelf ? 'items-end' : 'items-start'}`,
             'data-chat-msg-id': msg.id,
-            'data-chat-msg-type': msg.type
+            'data-chat-msg-type': msg.type,
+            'data-shout-severity': shoutSeverity || ''
           },
           [
             createSafeElement('div', { class: bubbleClass }, [
               createSafeElement('div', { class: 'flex items-center gap-1.5 flex-wrap' }, headerChildren),
               createSafeElement('p', { class: 'text-sm text-[#F5F6F8] leading-relaxed whitespace-pre-wrap break-words select-text' }, msg.text),
-              createSafeElement('div', { class: 'flex items-center justify-end gap-1.5 telemetry-num text-[10px] text-[#707887]' }, [
+              createSafeElement('div', { class: 'flex items-center justify-end gap-1.5 telemetry-num text-[10px] text-[#8B94A5]' }, [
                 createSafeElement('span', {}, this.formatClockTime(ts)),
                 createSafeElement('span', {}, '·'),
                 createSafeElement('span', {}, this.formatRelativeTime(ts, now))

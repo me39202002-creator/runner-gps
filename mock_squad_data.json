@@ -1,0 +1,316 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "generatedFor": "RUNNER-GPS",
+    "description": "跑友即時地圖模擬小隊狀態、近 1 小時喊話與聊天紀錄、密碼驗證與極端邊界測試資料集",
+    "maxSquadSize": 10,
+    "chatWindowMinutes": 60,
+    "validAvatars": ["🏃‍♂️", "🏃‍♀️", "⚡", "🐆", "🚀", "🔥", "👟", "🚴", "🐯", "🎯"],
+    "validColors": ["#FF5E1A", "#22C55E", "#F59E0B", "#38BDF8", "#F43F5E"]
+  },
+  "defaultRoom": {
+    "roomId": "RUN-888",
+    "roomName": "大安河濱夜跑團",
+    "hasPassword": false,
+    "passwordHint": null,
+    "captainId": "runner_captain_01",
+    "mapCenter": {
+      "lat": 25.033964,
+      "lng": 121.564468,
+      "zoom": 16
+    }
+  },
+  "protectedRoomCase": {
+    "roomId": "SEC-520",
+    "roomName": "週六全馬配速專班",
+    "hasPassword": true,
+    "captainId": "runner_captain_01",
+    "validPassword": "RUN2026",
+    "invalidPasswordSamples": ["", "123", "WRONG999", "中文密碼", "!@#$"],
+    "expectedEmptyErrorMsg": "請輸入 4–12 位入隊密碼",
+    "expectedErrorMsg": "密碼錯誤，請重新確認小隊密碼"
+  },
+  "roomSettingsEdgeCases": {
+    "validRoomCodeSamples": ["RUN-888", "SEC-520", "TPE_2026"],
+    "invalidRoomCodeSamples": ["", "AB", "中文房號", "<script>alert(1)</script>"],
+    "invalidCaptainPasswordSamples": ["123", "ab", "!@#$", "超過十二個字元的密碼12345"],
+    "expectedInvalidPwdSaveMsg": "入隊密碼須為 4–12 位英數字，或留空設為公開"
+  },
+  "scenarios": {
+    "multiRunner": {
+      "label": "多跑友團跑（6 人：含離線、靜止等紅燈、低電量與 20 字暱稱邊界）",
+      "roomId": "RUN-888",
+      "roomName": "大安河濱夜跑團",
+      "captainId": "runner_captain_01",
+      "selfRunnerId": "runner_captain_01",
+      "teammateViewerId": "runner_teammate_02",
+      "runners": [
+        {
+          "id": "runner_captain_01",
+          "name": "飛毛腿阿豪",
+          "avatar": "🏃‍♂️",
+          "color": "#FF5E1A",
+          "isCaptain": true,
+          "isOnline": true,
+          "lat": 25.033964,
+          "lng": 121.564468,
+          "speed": 3.33,
+          "paceDisplay": "5'00\"",
+          "speedKmh": 12.0,
+          "totalDistanceMeters": 8420,
+          "battery": 88,
+          "minutesAgoUpdated": 0,
+          "roleNote": "里程第一（8.4 km）、配速/時速第二（5'00\" / 12.0 km/h）、隊長"
+        },
+        {
+          "id": "runner_teammate_02",
+          "name": "衝刺配速員小傑",
+          "avatar": "⚡",
+          "color": "#22C55E",
+          "isCaptain": false,
+          "isOnline": true,
+          "lat": 25.03582,
+          "lng": 121.56614,
+          "speed": 4.0,
+          "paceDisplay": "4'10\"",
+          "speedKmh": 14.4,
+          "totalDistanceMeters": 6150,
+          "battery": 64,
+          "minutesAgoUpdated": 0,
+          "roleNote": "配速/時速第一（4'10\" / 14.4 km/h）、里程第三（6.2 km），驗證排序切換差異"
+        },
+        {
+          "id": "runner_teammate_03",
+          "name": "大安河濱夜跑馬拉松破三挑戰配速團長小美號",
+          "avatar": "🏃‍♀️",
+          "color": "#38BDF8",
+          "isCaptain": false,
+          "isOnline": true,
+          "lat": 25.03215,
+          "lng": 121.56241,
+          "speed": 2.78,
+          "paceDisplay": "6'00\"",
+          "speedKmh": 10.0,
+          "totalDistanceMeters": 7340,
+          "battery": 14,
+          "minutesAgoUpdated": 1,
+          "roleNote": "20 字滿長度暱稱邊界 + 低電量警示（14% <= 20%）+ 里程第二"
+        },
+        {
+          "id": "runner_teammate_04",
+          "name": "慢跑補給小宇",
+          "avatar": "👟",
+          "color": "#F59E0B",
+          "isCaptain": false,
+          "isOnline": true,
+          "lat": 25.03468,
+          "lng": 121.56129,
+          "speed": 2.0,
+          "paceDisplay": "8'20\"",
+          "speedKmh": 7.2,
+          "totalDistanceMeters": 4850,
+          "battery": 45,
+          "minutesAgoUpdated": 1,
+          "roleNote": "輕鬆跑（2.0 m/s）、中電量（45%）"
+        },
+        {
+          "id": "runner_teammate_05",
+          "name": "等紅燈阿明",
+          "avatar": "🔥",
+          "color": "#F43F5E",
+          "isCaptain": false,
+          "isOnline": true,
+          "lat": 25.03142,
+          "lng": 121.56598,
+          "speed": 0,
+          "paceDisplay": "--'--\"",
+          "speedKmh": 0.0,
+          "totalDistanceMeters": 3920,
+          "battery": null,
+          "minutesAgoUpdated": 2,
+          "roleNote": "靜止等紅燈（speed: 0 驗證配速/時速排序必須置底）+ 電量未知 null 邊界"
+        },
+        {
+          "id": "runner_teammate_06",
+          "name": "收尾押隊小琪",
+          "avatar": "🎯",
+          "color": "#38BDF8",
+          "isCaptain": false,
+          "isOnline": false,
+          "lat": 25.03651,
+          "lng": 121.56295,
+          "speed": 0,
+          "paceDisplay": "--'--\"",
+          "speedKmh": 0.0,
+          "totalDistanceMeters": 2680,
+          "battery": 19,
+          "minutesAgoUpdated": 5,
+          "roleNote": "離線隊友邊界（isOnline: false），保留最後已知座標供聚焦提示"
+        }
+      ],
+      "messages": [
+        {
+          "id": "mock_expired_68m",
+          "senderId": "runner_captain_01",
+          "senderName": "飛毛腿阿豪",
+          "senderAvatar": "🏃‍♂️",
+          "senderColor": "#FF5E1A",
+          "type": "chat",
+          "shoutType": null,
+          "text": "（過期邊界測試）這則訊息發送於 68 分鐘前，載入近 1 小時快取時應自動過濾不顯示。",
+          "minutesAgo": 68,
+          "isExpiredBoundary": true
+        },
+        {
+          "id": "mock_chat_44m",
+          "senderId": "runner_captain_01",
+          "senderName": "飛毛腿阿豪",
+          "senderAvatar": "🏃‍♂️",
+          "senderColor": "#FF5E1A",
+          "type": "chat",
+          "shoutType": null,
+          "text": "集合完畢！今天目標 10K 河濱折返，大家記得開啟關屏背景定位避免鎖屏斷線。",
+          "minutesAgo": 44
+        },
+        {
+          "id": "shout_mock_32m",
+          "senderId": "runner_teammate_02",
+          "senderName": "衝刺配速員小傑",
+          "senderAvatar": "⚡",
+          "senderColor": "#22C55E",
+          "type": "shout",
+          "shoutType": "warning",
+          "text": "注意前方路況，小心紅燈！",
+          "minutesAgo": 32
+        },
+        {
+          "id": "mock_chat_21m",
+          "senderId": "runner_teammate_03",
+          "senderName": "大安河濱夜跑馬拉松破三挑戰配速團長小美號",
+          "senderAvatar": "🏃‍♀️",
+          "senderColor": "#38BDF8",
+          "type": "chat",
+          "shoutType": null,
+          "text": "我剛過信義路口，手機電量剩 14%，先開啟口袋黑屏模式省電。",
+          "minutesAgo": 21
+        },
+        {
+          "id": "shout_mock_14m",
+          "senderId": "runner_teammate_04",
+          "senderName": "慢跑補給小宇",
+          "senderAvatar": "👟",
+          "senderColor": "#F59E0B",
+          "type": "shout",
+          "shoutType": "supply",
+          "text": "我在補給站等大家",
+          "minutesAgo": 14
+        },
+        {
+          "id": "shout_mock_07m",
+          "senderId": "runner_teammate_05",
+          "senderName": "等紅燈阿明",
+          "senderAvatar": "🔥",
+          "senderColor": "#F43F5E",
+          "type": "shout",
+          "shoutType": "sos",
+          "text": "需要協助！我抽筋了！",
+          "minutesAgo": 7
+        },
+        {
+          "id": "shout_mock_02m",
+          "senderId": "runner_captain_01",
+          "senderName": "飛毛腿阿豪",
+          "senderAvatar": "🏃‍♂️",
+          "senderColor": "#FF5E1A",
+          "type": "shout",
+          "shoutType": "cheer",
+          "text": "大家加油！最後衝刺！",
+          "minutesAgo": 2
+        }
+      ]
+    },
+    "soloBoundary": {
+      "label": "單人 1/10 在線邊界",
+      "roomId": "SOL-001",
+      "roomName": "個人單練測試房",
+      "captainId": "runner_solo_01",
+      "selfRunnerId": "runner_solo_01",
+      "runners": [
+        {
+          "id": "runner_solo_01",
+          "name": "獨行俠小陳",
+          "avatar": "🏃‍♂️",
+          "color": "#FF5E1A",
+          "isCaptain": true,
+          "isOnline": true,
+          "lat": 25.033964,
+          "lng": 121.564468,
+          "speed": 2.85,
+          "paceDisplay": "5'51\"",
+          "speedKmh": 10.3,
+          "totalDistanceMeters": 3150,
+          "battery": 76,
+          "minutesAgoUpdated": 0,
+          "roleNote": "單人 1/10 在線邊界：測試全隊視野、單人排行榜與空聊天室"
+        }
+      ],
+      "messages": []
+    }
+  },
+  "shoutEdgeCases": {
+    "quickPresets": [
+      {
+        "id": "cheer",
+        "label": "加油衝刺",
+        "text": "大家加油！最後衝刺！",
+        "type": "cheer",
+        "severity": "normal"
+      },
+      {
+        "id": "wait",
+        "label": "等我一下",
+        "text": "等我一下！放慢配速",
+        "type": "wait",
+        "severity": "normal"
+      },
+      {
+        "id": "supply",
+        "label": "補給站見",
+        "text": "我在補給站等大家",
+        "type": "supply",
+        "severity": "normal"
+      },
+      {
+        "id": "warning",
+        "label": "注意路況",
+        "text": "注意前方路況，小心紅燈！",
+        "type": "warning",
+        "severity": "warning"
+      },
+      {
+        "id": "turnaround",
+        "label": "準備折返",
+        "text": "即將抵達折返點！",
+        "type": "turnaround",
+        "severity": "normal"
+      },
+      {
+        "id": "sos",
+        "label": "抽筋求助",
+        "text": "需要協助！我抽筋了！",
+        "type": "sos",
+        "severity": "danger"
+      }
+    ],
+    "emptyInputs": ["", "   ", "\t\n"],
+    "maxShoutLength": 50,
+    "maxChatLength": 200,
+    "overlongShoutSample": "前面河濱自行車道正在進行夜間路面施工請所有隊友務必減速慢行靠右側通過並注意對向腳踏車燈光與折返點水站補給位置集合",
+    "overlongChatSample": "各位跑友大家好！今晚台北河濱夜跑團練路線改從大安森林公園南側出口集合起跑，沿著建國南路切入河濱公園後往公館水岸方向進行五公里節奏跑，折返點設在第二座紅色鐵橋旁的飲水機補給站；請各位隊長與配速員務必留意後方隊友的即時電量狀態與紅燈路口安全，若手機電量低於百分之二十請立即開啟口袋黑屏省電模式，若途中感到腿部不適或抽筋請直接點擊地圖左下角的一鍵喊話發送求助訊號，讓前後隊友能第一時間透過語音朗讀收到並折返協助！",
+    "xssPayloadSamples": [
+      "<script>alert(1)</script>",
+      "<img src=x onerror=alert(1)>",
+      "javascript:alert(1)"
+    ]
+  }
+}

@@ -20,8 +20,14 @@ class UIController {
     this.elements = {};
     this.cachedRunners = new Map();
     this.selfRunnerId = null;
+    this.focusedRunnerId = null;
+    this.sortMode = 'distance'; // 'distance' | 'pace' | 'speed'
+    this.lastDashboardArgs = null;
     this.wakeLock = null;
     this.isWakelockActive = true;
+    this.wakelockOpSeq = 0;
+    this.wakelockPulseCallback = null;
+    this.pocketHintTimer = null;
     this.batteryLevel = null;
     this.qrCodeInstance = null;
   }
@@ -85,6 +91,7 @@ class UIController {
       btnQuickShout: document.getElementById('btn-quick-shout'),
       btnOpenChatTab: document.getElementById('btn-open-chat-tab'),
       mapRunnerRatio: document.getElementById('map-runner-ratio'),
+      mapTypeSwitch: document.getElementById('map-type-switch'),
       btnMapRoadmap: document.getElementById('btn-map-roadmap'),
       btnMapSatellite: document.getElementById('btn-map-satellite'),
       btnRecenterSelf: document.getElementById('btn-recenter-self'),
@@ -94,6 +101,7 @@ class UIController {
       // 儀表板與數據
       dashTeamTitle: document.getElementById('dash-team-title'),
       captainBadge: document.getElementById('captain-badge'),
+      demoModeBadge: document.getElementById('demo-mode-badge'),
       btnOpenCaptainSettings: document.getElementById('btn-open-captain-settings'),
       dashRoomId: document.getElementById('dash-room-id'),
       dashRealCount: document.getElementById('dash-real-count'),
@@ -103,7 +111,12 @@ class UIController {
       statTeamDistance: document.getElementById('stat-team-distance'),
       statActiveRunners: document.getElementById('stat-active-runners'),
       statOnlineNum: document.getElementById('stat-online-num'),
+      leaderboardSortBar: document.getElementById('leaderboard-sort-bar'),
+      btnSortDistance: document.getElementById('btn-sort-distance'),
+      btnSortPace: document.getElementById('btn-sort-pace'),
+      btnSortSpeed: document.getElementById('btn-sort-speed'),
       leaderboardContainer: document.getElementById('leaderboard-container'),
+      leaderboardSoloHint: document.getElementById('leaderboard-solo-hint'),
       footerRoomId: document.getElementById('footer-room-id'),
       btnLeaveTeam: document.getElementById('btn-leave-team'),
 
@@ -121,6 +134,7 @@ class UIController {
       pwdModalRoomName: document.getElementById('pwd-modal-room-name'),
       inputVerifyPassword: document.getElementById('input-verify-password'),
       pwdErrorMsg: document.getElementById('pwd-error-msg'),
+      pwdErrorText: document.getElementById('pwd-error-text'),
       btnConfirmVerifyPwd: document.getElementById('btn-confirm-verify-pwd'),
       btnCancelVerifyPwd: document.getElementById('btn-cancel-verify-pwd'),
 
@@ -142,9 +156,14 @@ class UIController {
       settingsRunnerName: document.getElementById('settings-runner-name'),
       settingsAvatarSelector: document.getElementById('settings-avatar-selector'),
       settingsColorSelector: document.getElementById('settings-color-selector'),
+      btnDemoLoadSquad: document.getElementById('btn-demo-load-squad'),
+      btnDemoLoadSolo: document.getElementById('btn-demo-load-solo'),
+      btnDemoTestProtected: document.getElementById('btn-demo-test-protected'),
+      btnDemoToggleRole: document.getElementById('btn-demo-toggle-role'),
 
       // 口袋黑屏
       pocketBlackScreen: document.getElementById('pocket-black-screen'),
+      pocketWakeHint: document.getElementById('pocket-wake-hint'),
 
       // 備用加入/設定 Modal
       joinModal: document.getElementById('join-modal'),
@@ -166,16 +185,25 @@ class UIController {
       // Toast 容器
       toastContainer: document.getElementById('toast-container'),
 
-      // 快捷語音喊話彈窗
+      // 快捷語音喊話彈窗與聊天室語音開關
       quickShoutModal: document.getElementById('quick-shout-modal'),
       btnCloseQuickShout: document.getElementById('btn-close-quick-shout'),
+      shoutTargetBar: document.getElementById('shout-target-bar'),
+      shoutTargetLabel: document.getElementById('shout-target-label'),
+      btnShoutResetAll: document.getElementById('btn-shout-reset-all'),
       btnToggleTts: document.getElementById('btn-toggle-tts'),
       ttsIcon: document.getElementById('tts-icon'),
+      btnChatToggleTts: document.getElementById('btn-chat-toggle-tts'),
+      chatTtsIcon: document.getElementById('chat-tts-icon'),
+      chatTtsText: document.getElementById('chat-tts-text'),
       inputCustomShout: document.getElementById('input-custom-shout'),
+      customShoutCharCount: document.getElementById('custom-shout-char-count'),
       btnSendCustomShout: document.getElementById('btn-send-custom-shout')
     };
 
     this.initBatteryListener();
+    this.updateTtsUI(speechService.isTtsEnabled);
+    this.updateCustomShoutCharCount();
     this.requestWakeLock();
   }
 
@@ -212,9 +240,9 @@ class UIController {
       this.elements.navTabChat.setAttribute('aria-pressed', String(isChat));
     }
 
-    const activeNeutralMobile = 'h-8 px-2 rounded-[7px] text-xs font-bold bg-[#23272F] text-[#F5F6F8] border border-[#363C47] flex items-center justify-center gap-1.5 whitespace-nowrap transition';
-    const activeAccentMobile = 'h-8 px-2 rounded-[7px] text-xs font-bold bg-[#FF5E1A] text-[#0B0C0E] border border-[#FF5E1A] flex items-center justify-center gap-1.5 whitespace-nowrap transition';
-    const inactiveMobile = 'h-8 px-2 rounded-[7px] text-xs font-semibold text-[#A4ABB8] border border-transparent flex items-center justify-center gap-1.5 whitespace-nowrap transition';
+    const activeNeutralMobile = 'h-10 px-2 rounded-[8px] text-xs font-bold bg-[#23272F] text-[#F5F6F8] border border-[#383F4B] flex items-center justify-center gap-1.5 whitespace-nowrap transition';
+    const activeAccentMobile = 'h-10 px-2 rounded-[8px] text-xs font-bold bg-[#FF5E1A] text-[#0B0C0E] border border-[#FF5E1A] flex items-center justify-center gap-1.5 whitespace-nowrap transition';
+    const inactiveMobile = 'h-10 px-2 rounded-[8px] text-xs font-semibold text-[#B0B7C3] border border-transparent flex items-center justify-center gap-1.5 whitespace-nowrap transition';
 
     if (this.elements.navTabMapMobile) {
       this.elements.navTabMapMobile.className = isMap ? activeNeutralMobile : inactiveMobile;
@@ -224,6 +252,94 @@ class UIController {
       this.elements.navTabChatMobile.className = isChat ? activeAccentMobile : inactiveMobile;
       this.elements.navTabChatMobile.setAttribute('aria-pressed', String(isChat));
     }
+  }
+
+  /**
+   * 設定模擬模式徽章顯示狀態
+   */
+  setDemoMode(isDemo, label = '模擬模式') {
+    if (!this.elements.demoModeBadge) return;
+    this.elements.demoModeBadge.textContent = label;
+    this.elements.demoModeBadge.classList.toggle('hidden', !isDemo);
+  }
+
+  /**
+   * 同步更新地圖「市區 / 衛星」圖層按鈕選中態與 aria-pressed
+   */
+  setMapTypeUI(type) {
+    const isSat = type === 'satellite' || type === 'hybrid';
+    if (this.elements.mapTypeSwitch) {
+      this.elements.mapTypeSwitch.dataset.mapType = isSat ? 'satellite' : 'roadmap';
+    }
+    const activeCls = 'h-8 px-3 rounded-[7px] bg-[#F5F6F8] text-[#0B0C0E] font-extrabold transition';
+    const inactiveCls = 'h-8 px-3 rounded-[7px] text-[#B0B7C3] hover:text-[#F5F6F8] font-semibold transition';
+
+    if (this.elements.btnMapRoadmap) {
+      this.elements.btnMapRoadmap.className = isSat ? inactiveCls : activeCls;
+      this.elements.btnMapRoadmap.setAttribute('aria-pressed', String(!isSat));
+    }
+    if (this.elements.btnMapSatellite) {
+      this.elements.btnMapSatellite.className = isSat ? activeCls : inactiveCls;
+      this.elements.btnMapSatellite.setAttribute('aria-pressed', String(isSat));
+    }
+  }
+
+  /**
+   * 切換排行榜排序模式（里程 / 配速 / 時速）並立即重排與高亮對應主指標
+   * @param {'distance'|'pace'|'speed'} mode
+   */
+  setSortMode(mode) {
+    if (!['distance', 'pace', 'speed'].includes(mode)) return;
+    this.sortMode = mode;
+
+    const activeCls = 'h-9 sm:h-8 px-3 rounded-[7px] text-xs font-extrabold bg-[#FF5E1A] text-[#0B0C0E] transition whitespace-nowrap';
+    const inactiveCls = 'h-9 sm:h-8 px-3 rounded-[7px] text-xs font-semibold text-[#B0B7C3] hover:text-[#F5F6F8] transition whitespace-nowrap';
+
+    [
+      { el: this.elements.btnSortDistance, key: 'distance' },
+      { el: this.elements.btnSortPace, key: 'pace' },
+      { el: this.elements.btnSortSpeed, key: 'speed' }
+    ].forEach(({ el, key }) => {
+      if (!el) return;
+      const active = key === mode;
+      el.className = active ? activeCls : inactiveCls;
+      el.setAttribute('aria-pressed', String(active));
+    });
+
+    if (this.lastDashboardArgs) {
+      const a = this.lastDashboardArgs;
+      this.refreshDashboard(a.onFocusRunner, a.onKickRunner, a.isCaptain, a.captainId, a.onShoutRunner);
+    }
+  }
+
+  /**
+   * 設定目前地圖聚焦之跑友 ID 並立即更新卡片選中視覺回饋
+   */
+  setFocusedRunner(runnerId) {
+    this.focusedRunnerId = runnerId || null;
+    if (this.lastDashboardArgs) {
+      const a = this.lastDashboardArgs;
+      this.refreshDashboard(a.onFocusRunner, a.onKickRunner, a.isCaptain, a.captainId, a.onShoutRunner);
+    }
+  }
+
+  /**
+   * 輸入框錯誤短促視覺搖晃提示（1.2s 自動復原）
+   */
+  triggerInputError(inputEl) {
+    if (!inputEl) return;
+    inputEl.classList.remove('input-error-shake');
+    void inputEl.offsetWidth;
+    inputEl.classList.add('input-error-shake');
+    if (inputEl._errTimer) clearTimeout(inputEl._errTimer);
+    inputEl._errTimer = setTimeout(() => {
+      inputEl.classList.remove('input-error-shake');
+      inputEl._errTimer = null;
+    }, 1200);
+  }
+
+  setWakelockPulseCallback(fn) {
+    this.wakelockPulseCallback = typeof fn === 'function' ? fn : null;
   }
 
   /**
@@ -405,9 +521,11 @@ class UIController {
   }
 
   /**
-   * 刷新排行榜與三大統計數據卡片 (安全 DOM 渲染 + 等寬數據)
+   * 刷新排行榜與三大統計數據卡片 (安全 DOM 渲染 + 里程/配速/時速三段排序 + 聚焦高亮 + 單人邊界引導)
    */
   refreshDashboard(onFocusRunner, onKickRunner = null, isCaptain = false, captainId = null, onShoutRunner = null) {
+    this.lastDashboardArgs = { onFocusRunner, onKickRunner, isCaptain, captainId, onShoutRunner };
+
     const list = Array.from(this.cachedRunners.entries());
     const totalCount = list.length;
     const onlineCount = list.filter(([_, r]) => r.isOnline !== false).length;
@@ -424,11 +542,18 @@ class UIController {
 
     let teamDist = 0;
     list.forEach(([_, r]) => {
-      teamDist += (r.totalDistanceMeters || 0);
+      const d = Number(r.totalDistanceMeters);
+      if (Number.isFinite(d) && d > 0) teamDist += d;
     });
     const teamKm = (teamDist / 1000).toFixed(1);
     if (this.elements.statTeamDistance) {
       this.elements.statTeamDistance.textContent = `${teamKm} km`;
+    }
+
+    // 單人 1/10 在線邊界引導條
+    if (this.elements.leaderboardSoloHint) {
+      const showSoloHint = totalCount === 1 && onlineCount === 1;
+      this.elements.leaderboardSoloHint.classList.toggle('hidden', !showSoloHint);
     }
 
     const container = this.elements.leaderboardContainer;
@@ -437,25 +562,49 @@ class UIController {
     container.replaceChildren();
 
     if (list.length === 0) {
-      const empty = createSafeElement('div', { class: 'text-center py-6 text-[#707887] text-xs' }, '尚未有跑友加入小隊');
+      const empty = createSafeElement('div', { class: 'text-center py-6 text-[#8B94A5] text-xs' }, '尚未有跑友加入小隊');
       container.appendChild(empty);
       return;
     }
 
+    // 依目前 sortMode 嚴格排序（配速/時速排序時，靜止 speed < 0.5 或離線者一律置底）
+    const isMovingValid = (r) => r.isOnline !== false && Number.isFinite(Number(r.speed)) && Number(r.speed) >= 0.5;
     list.sort((a, b) => {
+      const rA = a[1];
+      const rB = b[1];
+      const onlineA = rA.isOnline !== false ? 1 : 0;
+      const onlineB = rB.isOnline !== false ? 1 : 0;
+
+      if (this.sortMode === 'pace' || this.sortMode === 'speed') {
+        const validA = isMovingValid(rA) ? 1 : 0;
+        const validB = isMovingValid(rB) ? 1 : 0;
+        if (validA !== validB) return validB - validA;
+        if (validA === 1) {
+          const diffSpeed = Number(rB.speed) - Number(rA.speed);
+          if (Math.abs(diffSpeed) > 0.001) return diffSpeed;
+        }
+        if (onlineA !== onlineB) return onlineB - onlineA;
+        return (Number(rB.totalDistanceMeters) || 0) - (Number(rA.totalDistanceMeters) || 0);
+      }
+
+      // 預設 distance 排序：里程由高到低（同里程在線與自己優先）
+      const distDiff = (Number(rB.totalDistanceMeters) || 0) - (Number(rA.totalDistanceMeters) || 0);
+      if (Math.abs(distDiff) > 0.1) return distDiff;
+      if (onlineA !== onlineB) return onlineB - onlineA;
       if (a[0] === this.selfRunnerId) return -1;
       if (b[0] === this.selfRunnerId) return 1;
-      return (b[1].totalDistanceMeters || 0) - (a[1].totalDistanceMeters || 0);
+      return 0;
     });
 
     list.forEach(([id, runner], idx) => {
       const isSelf = id === this.selfRunnerId;
+      const isFocused = id === this.focusedRunnerId;
       const isThisRunnerCaptain = captainId ? (id === captainId) : !!runner.isCaptain;
       const isOnline = runner.isOnline !== false;
-      const speed = runner.speed || 0;
+      const speed = Number.isFinite(Number(runner.speed)) ? Number(runner.speed) : 0;
       const kmh = (speed * 3.6).toFixed(1);
-      const pace = formatPace(speed).replace(' /km', '');
-      const distKm = ((runner.totalDistanceMeters || 0) / 1000).toFixed(1);
+      const pace = isOnline ? formatPace(speed).replace(' /km', '') : `--'--"`;
+      const distKm = ((Number(runner.totalDistanceMeters) || 0) / 1000).toFixed(1);
       const bat = batteryService.formatBattery(runner.battery);
       const runnerColor = runner.color || '#FF5E1A';
       const rankLabel = String(idx + 1).padStart(2, '0');
@@ -465,7 +614,7 @@ class UIController {
         if (isThisRunnerCaptain) {
           roleBadge = createSafeElement(
             'span',
-            { class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/35 rounded-[4px]' },
+            { class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/35 rounded-[4px]' },
             [createSvgIcon('ic-captain', 'w-2.5 h-2.5'), document.createTextNode('隊長 (我)')]
           );
         } else {
@@ -479,29 +628,52 @@ class UIController {
         if (isThisRunnerCaptain) {
           roleBadge = createSafeElement(
             'span',
-            { class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/35 rounded-[4px]' },
+            { class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/35 rounded-[4px]' },
             [createSvgIcon('ic-captain', 'w-2.5 h-2.5'), document.createTextNode('隊長')]
           );
         } else {
           roleBadge = createSafeElement(
             'span',
-            { class: 'text-[10px] font-medium px-1.5 py-0.5 bg-[#23272F] text-[#A4ABB8] border border-[#303642] rounded-[4px]' },
-            '隊友'
+            { class: 'text-[10px] font-medium px-1.5 py-0.5 bg-[#23272F] text-[#B0B7C3] border border-[#383F4B] rounded-[4px]' },
+            isOnline ? '隊友' : '離線'
           );
         }
       }
 
+      const focusBadge = isFocused
+        ? createSafeElement(
+            'span',
+            { class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[#FF5E1A]/15 text-[#FF7A40] border border-[#FF5E1A]/45 rounded-[4px]' },
+            [createSvgIcon('ic-crosshair', 'w-2.5 h-2.5'), document.createTextNode('聚焦中')]
+          )
+        : null;
+
+      // 依目前排序模式動態突顯右側主指標
+      let primaryMetric = `${distKm} km`;
+      let secondaryMetric = `${pace} · ${kmh} km/h`;
+      if (this.sortMode === 'pace') {
+        primaryMetric = pace;
+        secondaryMetric = `${distKm} km · ${kmh} km/h`;
+      } else if (this.sortMode === 'speed') {
+        primaryMetric = `${kmh} km/h`;
+        secondaryMetric = `${pace} · ${distKm} km`;
+      }
+
+      const baseCardCls = isFocused
+        ? 'runner-card is-focused p-3 rounded-[12px] border transition flex items-center justify-between gap-2.5 cursor-pointer'
+        : isSelf
+          ? 'runner-card p-3 rounded-[12px] border transition flex items-center justify-between gap-2.5 cursor-pointer bg-[#1C1F24] border-[#FF5E1A]/55 border-l-[3px] border-l-[#FF5E1A]'
+          : isOnline
+            ? 'runner-card p-3 rounded-[12px] border transition flex items-center justify-between gap-2.5 cursor-pointer bg-[#181B20] border-[#262A32] hover:border-[#383F4B]'
+            : 'runner-card p-3 rounded-[12px] border transition flex items-center justify-between gap-2.5 cursor-pointer bg-[#121418] border-[#1F232A] opacity-60';
+
       const card = createSafeElement('div', {
-        class: `p-3 rounded-[12px] border transition flex items-center justify-between gap-2.5 cursor-pointer ${
-          isSelf
-            ? 'bg-[#1C1F24] border-[#FF5E1A]/55 border-l-[3px] border-l-[#FF5E1A]'
-            : isOnline
-              ? 'bg-[#181B20] border-[#262A32] hover:border-[#363C47]'
-              : 'bg-[#121418] border-[#1F232A] opacity-50'
-        }`
+        class: baseCardCls,
+        'data-runner-id': id,
+        'data-focused': String(isFocused)
       }, [
         createSafeElement('div', { class: 'flex items-center gap-2.5 min-w-0 flex-1' }, [
-          createSafeElement('span', { class: 'text-[11px] telemetry-num font-bold text-[#707887] w-5 text-center flex-shrink-0' }, rankLabel),
+          createSafeElement('span', { class: 'text-[11px] telemetry-num font-bold text-[#8B94A5] w-5 text-center flex-shrink-0' }, rankLabel),
 
           createSafeElement('div', {
             class: 'w-9 h-9 rounded-[10px] flex items-center justify-center text-base relative flex-shrink-0',
@@ -510,20 +682,21 @@ class UIController {
             createSafeElement('span', {}, runner.avatar || '🏃‍♂️'),
             createSafeElement('span', {
               class: `absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#141619] ${
-                isOnline ? 'bg-[#22C55E]' : 'bg-[#707887]'
+                isOnline ? 'bg-[#22C55E]' : 'bg-[#8B94A5]'
               }`
             })
           ]),
 
           createSafeElement('div', { class: 'min-w-0' }, [
             createSafeElement('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
-              createSafeElement('span', { class: 'font-bold text-[#F5F6F8] text-xs truncate max-w-[110px]' }, runner.name || '熱血跑友'),
-              roleBadge
-            ]),
-            createSafeElement('div', { class: 'flex items-center gap-2 text-[11px] text-[#A4ABB8] mt-1 flex-wrap' }, [
-              createSafeElement('span', { class: 'telemetry-num font-medium text-[#A4ABB8] inline-flex items-center gap-1' }, [
-                createSafeElement('span', { class: `w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#22C55E]' : 'bg-[#707887]'}` }),
-                document.createTextNode(`${kmh} km/h`)
+              createSafeElement('span', { class: 'font-bold text-[#F5F6F8] text-xs truncate max-w-[130px] sm:max-w-[180px]' }, runner.name || '熱血跑友'),
+              roleBadge,
+              focusBadge
+            ].filter(Boolean)),
+            createSafeElement('div', { class: 'flex items-center gap-2 text-[11px] text-[#B0B7C3] mt-1 flex-wrap' }, [
+              createSafeElement('span', { class: 'telemetry-num font-medium text-[#B0B7C3] inline-flex items-center gap-1' }, [
+                createSafeElement('span', { class: `w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#22C55E]' : 'bg-[#8B94A5]'}` }),
+                document.createTextNode(isOnline ? `${kmh} km/h` : '離線')
               ]),
               createSafeElement('span', {
                 class: `inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] telemetry-num text-[10px] ${bat.badgeBg} ${bat.colorClass} border ${bat.badgeBorder}`
@@ -536,15 +709,16 @@ class UIController {
         ]),
 
         createSafeElement('div', { class: 'text-right flex-shrink-0' }, [
-          createSafeElement('div', { class: 'telemetry-num text-[15px] font-bold text-[#FF7A40] leading-tight' }, pace),
-          createSafeElement('div', { class: 'telemetry-num text-[11px] text-[#A4ABB8] mt-0.5' }, `${distKm} km`)
+          createSafeElement('div', { class: 'telemetry-num text-[15px] font-extrabold text-[#FF7A40] leading-tight' }, primaryMetric),
+          createSafeElement('div', { class: 'telemetry-num text-[10px] text-[#8B94A5] mt-0.5' }, secondaryMetric)
         ]),
 
         !isSelf
           ? createSafeElement('button', {
               type: 'button',
-              class: 'px-2.5 py-1.5 text-[11px] font-semibold rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] text-[#E2E6ED] border border-[#363C47] transition flex items-center gap-1 active:scale-95 flex-shrink-0',
-              title: '對此跑友快捷喊話'
+              class: 'h-9 px-2.5 text-[11px] font-semibold rounded-[8px] bg-[#23272F] hover:bg-[#2C313B] text-[#E2E6ED] border border-[#383F4B] transition flex items-center gap-1 active:scale-95 flex-shrink-0',
+              title: '對此跑友快捷喊話',
+              'aria-label': `對 ${runner.name || '跑友'} 快捷喊話`
             }, [
               createSvgIcon('ic-megaphone', 'w-3.5 h-3.5 text-[#FF7A40]'),
               createSafeElement('span', { class: 'hidden sm:inline' }, '喊話')
@@ -554,8 +728,9 @@ class UIController {
         isCaptain && !isSelf
           ? createSafeElement('button', {
               type: 'button',
-              class: 'px-2 py-1.5 text-[11px] font-semibold rounded-[8px] bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/35 transition flex items-center gap-1 active:scale-95 flex-shrink-0',
-              title: '將此跑友移出小隊'
+              class: 'h-9 px-2.5 text-[11px] font-semibold rounded-[8px] bg-[#EF4444]/12 hover:bg-[#EF4444]/22 text-[#F87171] border border-[#EF4444]/40 transition flex items-center gap-1 active:scale-95 flex-shrink-0',
+              title: '將此跑友移出小隊',
+              'aria-label': `將 ${runner.name || '跑友'} 移出小隊`
             }, [
               createSvgIcon('ic-x', 'w-3.5 h-3.5'),
               createSafeElement('span', { class: 'hidden sm:inline' }, '移出')
@@ -642,18 +817,34 @@ class UIController {
     if (this.elements.pwdErrorMsg) {
       this.elements.pwdErrorMsg.classList.add('hidden');
     }
+
+    const submitPwd = () => {
+      const pwd = this.elements.inputVerifyPassword ? this.elements.inputVerifyPassword.value.trim() : '';
+      if (!pwd) {
+        this.showPasswordError('請輸入 4–12 位入隊密碼');
+        return;
+      }
+      onConfirm(pwd);
+    };
+
     if (this.elements.inputVerifyPassword) {
+      const newInput = this.elements.inputVerifyPassword.cloneNode(true);
+      this.elements.inputVerifyPassword.parentNode.replaceChild(newInput, this.elements.inputVerifyPassword);
+      this.elements.inputVerifyPassword = newInput;
       this.elements.inputVerifyPassword.value = '';
+      this.elements.inputVerifyPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitPwd();
+        }
+      });
       this.elements.inputVerifyPassword.focus();
     }
 
     const newBtn = this.elements.btnConfirmVerifyPwd.cloneNode(true);
     this.elements.btnConfirmVerifyPwd.parentNode.replaceChild(newBtn, this.elements.btnConfirmVerifyPwd);
     this.elements.btnConfirmVerifyPwd = newBtn;
-    this.elements.btnConfirmVerifyPwd.addEventListener('click', () => {
-      const pwd = this.elements.inputVerifyPassword.value.trim();
-      onConfirm(pwd);
-    });
+    this.elements.btnConfirmVerifyPwd.addEventListener('click', submitPwd);
 
     const cancelBtn = this.elements.btnCancelVerifyPwd.cloneNode(true);
     this.elements.btnCancelVerifyPwd.parentNode.replaceChild(cancelBtn, this.elements.btnCancelVerifyPwd);
@@ -664,10 +855,19 @@ class UIController {
     });
   }
 
-  showPasswordError(msg = '密碼錯誤，請重新輸入') {
-    if (this.elements.pwdErrorMsg) {
+  showPasswordError(msg = '密碼錯誤，請重新確認小隊密碼') {
+    if (this.elements.pwdErrorText) {
+      this.elements.pwdErrorText.textContent = msg;
+    } else if (this.elements.pwdErrorMsg) {
       this.elements.pwdErrorMsg.textContent = msg;
+    }
+    if (this.elements.pwdErrorMsg) {
       this.elements.pwdErrorMsg.classList.remove('hidden');
+    }
+    if (this.elements.inputVerifyPassword) {
+      this.triggerInputError(this.elements.inputVerifyPassword);
+      this.elements.inputVerifyPassword.focus();
+      this.elements.inputVerifyPassword.select();
     }
   }
 
@@ -683,10 +883,34 @@ class UIController {
     }
   }
 
-  openQuickShoutModal(targetRunner = null) {
+  openQuickShoutModal(targetRunner = null, onResetTarget = null) {
     if (!this.elements.quickShoutModal) return;
     this.elements.quickShoutModal.classList.remove('hidden');
     this.updateTtsUI(speechService.isTtsEnabled);
+
+    if (this.elements.shoutTargetBar && this.elements.shoutTargetLabel) {
+      if (targetRunner && targetRunner.name) {
+        this.elements.shoutTargetLabel.textContent = `喊話對象：${targetRunner.name}`;
+        this.elements.shoutTargetBar.classList.remove('hidden');
+      } else {
+        this.elements.shoutTargetLabel.textContent = '喊話對象：全隊';
+        this.elements.shoutTargetBar.classList.add('hidden');
+      }
+    }
+
+    if (this.elements.btnShoutResetAll) {
+      const resetClone = this.elements.btnShoutResetAll.cloneNode(true);
+      this.elements.btnShoutResetAll.parentNode.replaceChild(resetClone, this.elements.btnShoutResetAll);
+      this.elements.btnShoutResetAll = resetClone;
+      this.elements.btnShoutResetAll.addEventListener('click', () => {
+        if (this.elements.shoutTargetBar) this.elements.shoutTargetBar.classList.add('hidden');
+        if (this.elements.inputCustomShout) {
+          this.elements.inputCustomShout.placeholder = '例如：前面超商買水等你們';
+        }
+        if (typeof onResetTarget === 'function') onResetTarget();
+      });
+    }
+
     if (this.elements.inputCustomShout) {
       this.elements.inputCustomShout.value = '';
       if (targetRunner && targetRunner.name) {
@@ -694,7 +918,21 @@ class UIController {
       } else {
         this.elements.inputCustomShout.placeholder = '例如：前面超商買水等你們';
       }
+      this.updateCustomShoutCharCount();
       this.elements.inputCustomShout.focus();
+    }
+  }
+
+  updateCustomShoutCharCount() {
+    if (!this.elements.customShoutCharCount || !this.elements.inputCustomShout) return;
+    const len = this.elements.inputCustomShout.value.length;
+    this.elements.customShoutCharCount.textContent = `${len} / 50`;
+    if (len >= 50) {
+      this.elements.customShoutCharCount.className = 'telemetry-num text-[10px] font-bold text-[#F87171]';
+    } else if (len >= 42) {
+      this.elements.customShoutCharCount.className = 'telemetry-num text-[10px] font-bold text-[#FBBF24]';
+    } else {
+      this.elements.customShoutCharCount.className = 'telemetry-num text-[10px] text-[#8B94A5]';
     }
   }
 
@@ -705,27 +943,43 @@ class UIController {
   }
 
   /**
-   * 同步語音開關 UI 標籤與線形 SVG 圖示
+   * 同步語音開關 UI（快捷喊話彈窗 + 聊天室分頁頂部雙向一致）
    */
   updateTtsUI(isOn) {
     if (this.elements.btnToggleTts) {
+      this.elements.btnToggleTts.setAttribute('aria-pressed', String(isOn));
       if (isOn) {
         this.elements.btnToggleTts.textContent = '已開啟';
-        this.elements.btnToggleTts.className = 'text-[11px] font-bold px-2.5 py-1 rounded-[8px] bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 transition';
+        this.elements.btnToggleTts.className = 'h-8 text-[11px] font-bold px-2.5 rounded-[8px] bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 transition';
       } else {
         this.elements.btnToggleTts.textContent = '已靜音';
-        this.elements.btnToggleTts.className = 'text-[11px] font-bold px-2.5 py-1 rounded-[8px] bg-[#23272F] text-[#A4ABB8] border border-[#363C47] hover:bg-[#2C313B] transition';
+        this.elements.btnToggleTts.className = 'h-8 text-[11px] font-bold px-2.5 rounded-[8px] bg-[#23272F] text-[#B0B7C3] border border-[#383F4B] hover:bg-[#2C313B] transition';
       }
     }
     if (this.elements.ttsIcon) {
       this.elements.ttsIcon.replaceChildren(
-        createSvgIcon(isOn ? 'ic-volume-on' : 'ic-volume-off', isOn ? 'w-4 h-4 text-[#22C55E]' : 'w-4 h-4 text-[#707887]')
+        createSvgIcon(isOn ? 'ic-volume-on' : 'ic-volume-off', isOn ? 'w-4 h-4 text-[#4ADE80]' : 'w-4 h-4 text-[#8B94A5]')
       );
+    }
+
+    if (this.elements.btnChatToggleTts) {
+      this.elements.btnChatToggleTts.setAttribute('aria-pressed', String(isOn));
+      this.elements.btnChatToggleTts.className = isOn
+        ? 'h-8 px-2.5 rounded-[8px] text-[11px] font-bold bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/40 hover:bg-[#22C55E]/25 inline-flex items-center gap-1 transition active:scale-95 whitespace-nowrap'
+        : 'h-8 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[#1C1F24] text-[#B0B7C3] border border-[#383F4B] hover:bg-[#23272F] inline-flex items-center gap-1 transition active:scale-95 whitespace-nowrap';
+    }
+    if (this.elements.chatTtsIcon) {
+      this.elements.chatTtsIcon.replaceChildren(
+        createSvgIcon(isOn ? 'ic-volume-on' : 'ic-volume-off', 'w-3.5 h-3.5')
+      );
+    }
+    if (this.elements.chatTtsText) {
+      this.elements.chatTtsText.textContent = isOn ? '語音開' : '已靜音';
     }
   }
 
   /**
-   * 口袋黑屏模式切換
+   * 口袋黑屏模式切換（鎖定 body 滾動，防止誤觸底層元件）
    */
   togglePocketMode(enable = null) {
     const el = this.elements.pocketBlackScreen;
@@ -737,16 +991,46 @@ class UIController {
     if (targetState) {
       el.classList.remove('hidden');
       el.classList.add('active');
+      document.body.style.overflow = 'hidden';
+      if (this.elements.pocketWakeHint) {
+        this.elements.pocketWakeHint.classList.remove('is-first-tap');
+        this.elements.pocketWakeHint.textContent = '連點兩下螢幕任意處喚醒';
+      }
       this.showToast('已進入 OLED 口袋省電黑屏（連點兩下任意處喚醒）', 'info');
     } else {
       el.classList.remove('active');
       el.classList.add('hidden');
+      document.body.style.overflow = '';
+      if (this.pocketHintTimer) {
+        clearTimeout(this.pocketHintTimer);
+        this.pocketHintTimer = null;
+      }
+      if (this.elements.pocketWakeHint) {
+        this.elements.pocketWakeHint.classList.remove('is-first-tap');
+        this.elements.pocketWakeHint.textContent = '連點兩下螢幕任意處喚醒';
+      }
       this.showToast('已解除口袋省電黑屏', 'info');
     }
   }
 
   /**
-   * 同步更新關屏背景定位開關 UI（保留啟動綠色 / 關閉紅色語意，外框改為霧面石墨）
+   * 口袋黑屏單擊微提示：僅亮微橘外框 850ms，不閃白底不解鎖
+   */
+  triggerPocketSingleTapHint() {
+    const hint = this.elements.pocketWakeHint;
+    if (!hint) return;
+    hint.textContent = '再點一下立即喚醒';
+    hint.classList.add('is-first-tap');
+    if (this.pocketHintTimer) clearTimeout(this.pocketHintTimer);
+    this.pocketHintTimer = setTimeout(() => {
+      hint.classList.remove('is-first-tap');
+      hint.textContent = '連點兩下螢幕任意處喚醒';
+      this.pocketHintTimer = null;
+    }, 850);
+  }
+
+  /**
+   * 同步更新關屏背景定位開關 UI（三處同步 + 啟動綠 / 關閉紅 + aria-pressed）
    */
   updateWakelockSwitchUI(isOn) {
     this.isWakelockActive = !!isOn;
@@ -762,15 +1046,21 @@ class UIController {
     });
 
     if (this.elements.btnToggleWakelock) {
+      this.elements.btnToggleWakelock.setAttribute('aria-pressed', String(isOn));
       this.elements.btnToggleWakelock.className = isOn
-        ? 'px-2.5 h-9 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#22C55E]/45 text-[#22C55E] font-semibold text-xs flex items-center gap-2 transition active:scale-95'
-        : 'px-2.5 h-9 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#EF4444]/45 text-[#EF4444] font-semibold text-xs flex items-center gap-2 transition active:scale-95';
+        ? 'px-2.5 h-10 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#22C55E]/55 text-[#4ADE80] font-semibold text-xs flex items-center gap-2 transition active:scale-95'
+        : 'px-2.5 h-10 rounded-[10px] bg-[#1C1F24] hover:bg-[#23272F] border border-[#EF4444]/55 text-[#F87171] font-semibold text-xs flex items-center gap-2 transition active:scale-95';
     }
 
     if (this.elements.btnToggleWakelockMobile) {
+      this.elements.btnToggleWakelockMobile.setAttribute('aria-pressed', String(isOn));
       this.elements.btnToggleWakelockMobile.className = isOn
-        ? 'h-9 px-2 rounded-[10px] bg-[#1C1F24] border border-[#22C55E]/45 text-[#22C55E] flex items-center gap-1.5 transition active:scale-95'
-        : 'h-9 px-2 rounded-[10px] bg-[#1C1F24] border border-[#EF4444]/45 text-[#EF4444] flex items-center gap-1.5 transition active:scale-95';
+        ? 'h-10 px-2 rounded-[10px] bg-[#1C1F24] border border-[#22C55E]/55 text-[#4ADE80] flex items-center gap-1.5 transition active:scale-95'
+        : 'h-10 px-2 rounded-[10px] bg-[#1C1F24] border border-[#EF4444]/55 text-[#F87171] flex items-center gap-1.5 transition active:scale-95';
+    }
+
+    if (this.elements.btnSettingsToggleWakelock) {
+      this.elements.btnSettingsToggleWakelock.setAttribute('aria-pressed', String(isOn));
     }
 
     if (this.elements.wakelockBtnText) {
@@ -780,16 +1070,17 @@ class UIController {
     if (this.elements.settingsWakelockStatusText) {
       this.elements.settingsWakelockStatusText.textContent = isOn ? '已啟動 (綠)' : '已關閉 (紅)';
       this.elements.settingsWakelockStatusText.className = isOn
-        ? 'text-[11px] font-bold text-[#22C55E] bg-[#22C55E]/12 px-2 py-0.5 rounded-[6px] border border-[#22C55E]/35'
-        : 'text-[11px] font-bold text-[#EF4444] bg-[#EF4444]/12 px-2 py-0.5 rounded-[6px] border border-[#EF4444]/40';
+        ? 'text-[11px] font-bold text-[#4ADE80] bg-[#22C55E]/12 px-2 py-0.5 rounded-[6px] border border-[#22C55E]/40'
+        : 'text-[11px] font-bold text-[#F87171] bg-[#EF4444]/12 px-2 py-0.5 rounded-[6px] border border-[#EF4444]/45';
     }
   }
 
-  async requestWakeLock() {
+  async requestWakeLock(opSeq = null) {
+    const expectedSeq = opSeq !== null ? opSeq : this.wakelockOpSeq;
     if ('wakeLock' in navigator) {
       try {
         const lock = await navigator.wakeLock.request('screen');
-        if (!this.isWakelockActive) {
+        if (!this.isWakelockActive || expectedSeq !== this.wakelockOpSeq) {
           lock.release().catch(() => {});
           return;
         }
@@ -810,7 +1101,21 @@ class UIController {
   }
 
   toggleWakeLock() {
-    const isCurrentlyActive = this.isWakelockActive || !!this.wakeLock || backgroundTrackingService.isActive;
+    const seq = ++this.wakelockOpSeq;
+    const isCurrentlyActive = this.isWakelockActive;
+
+    const btns = [
+      this.elements.btnToggleWakelock,
+      this.elements.btnToggleWakelockMobile,
+      this.elements.btnSettingsToggleWakelock
+    ].filter(Boolean);
+    btns.forEach((b) => { b.dataset.busy = 'true'; });
+    setTimeout(() => {
+      if (this.wakelockOpSeq === seq) {
+        btns.forEach((b) => { delete b.dataset.busy; });
+      }
+    }, 200);
+
     if (isCurrentlyActive) {
       this.isWakelockActive = false;
       const lock = this.wakeLock;
@@ -823,9 +1128,13 @@ class UIController {
       this.showToast('關屏背景定位已關閉', 'warning');
     } else {
       this.isWakelockActive = true;
-      this.requestWakeLock();
-      backgroundTrackingService.start();
       this.updateWakelockSwitchUI(true);
+      this.requestWakeLock(seq);
+      backgroundTrackingService.start(this.wakelockPulseCallback).then(() => {
+        if (seq !== this.wakelockOpSeq || !this.isWakelockActive) {
+          backgroundTrackingService.stop();
+        }
+      }).catch(() => {});
       this.showToast('關屏背景定位已啟動，鎖屏後仍會持續回傳座標', 'success');
     }
   }
@@ -901,13 +1210,13 @@ class UIController {
   openNicknameModal(currentName, currentAvatar, currentColor) {
     if (!this.elements.nicknameModal) return;
     this.elements.nicknameModal.classList.remove('hidden');
-    const savedName = localStorage.getItem('runner_gps_saved_nickname') || currentName || '熱血跑友';
+    const savedName = currentName || localStorage.getItem('runner_gps_saved_nickname') || '熱血跑友';
     if (this.elements.inputCustomNickname) {
       this.elements.inputCustomNickname.value = savedName;
       this.elements.inputCustomNickname.focus();
       this.elements.inputCustomNickname.select();
     }
-    const savedAvatar = localStorage.getItem('runner_gps_saved_avatar') || currentAvatar;
+    const savedAvatar = currentAvatar || localStorage.getItem('runner_gps_saved_avatar');
     if (this.elements.nicknameAvatarSelector && savedAvatar) {
       this.elements.nicknameAvatarSelector.querySelectorAll('.avatar-opt').forEach((b) => {
         if (b.dataset.avatar === savedAvatar) {
@@ -919,7 +1228,7 @@ class UIController {
         }
       });
     }
-    const savedColor = localStorage.getItem('runner_gps_saved_color') || currentColor;
+    const savedColor = currentColor || localStorage.getItem('runner_gps_saved_color');
     if (this.elements.nicknameColorSelector && savedColor) {
       this.elements.nicknameColorSelector.querySelectorAll('.color-opt').forEach((b) => {
         if (b.dataset.color && b.dataset.color.toLowerCase() === savedColor.toLowerCase()) {
@@ -991,11 +1300,11 @@ class UIController {
     }
 
     if (runnerProfile) {
-      const savedName = localStorage.getItem('runner_gps_saved_nickname') || runnerProfile.name || '';
+      const savedName = runnerProfile.name || localStorage.getItem('runner_gps_saved_nickname') || '';
       if (this.elements.settingsRunnerName) {
         this.elements.settingsRunnerName.value = savedName;
       }
-      const savedAvatar = localStorage.getItem('runner_gps_saved_avatar') || runnerProfile.avatar;
+      const savedAvatar = runnerProfile.avatar || localStorage.getItem('runner_gps_saved_avatar');
       if (this.elements.settingsAvatarSelector && savedAvatar) {
         this.elements.settingsAvatarSelector.querySelectorAll('.avatar-opt').forEach((b) => {
           if (b.dataset.avatar === savedAvatar) {
@@ -1007,7 +1316,7 @@ class UIController {
           }
         });
       }
-      const savedColor = localStorage.getItem('runner_gps_saved_color') || runnerProfile.color;
+      const savedColor = runnerProfile.color || localStorage.getItem('runner_gps_saved_color');
       if (this.elements.settingsColorSelector && savedColor) {
         this.elements.settingsColorSelector.querySelectorAll('.color-opt').forEach((b) => {
           if (b.dataset.color && b.dataset.color.toLowerCase() === savedColor.toLowerCase()) {
