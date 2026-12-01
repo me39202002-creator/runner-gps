@@ -782,8 +782,8 @@ class App {
         this.roomName = joinRes.roomName;
         localStorage.setItem('runner_gps_room_name', this.roomName);
       }
-      this.subscribeRoomRunners();
       chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
+      this.subscribeRoomRunners();
     } else {
       // 僅更新目前房間設定
       await firebaseService.updateRoomMetadata(this.roomId, this.roomName, this.roomPassword);
@@ -1017,8 +1017,8 @@ class App {
                 }
                 uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
                 uiController.showToast(`密碼正確！已進入 [${this.roomName}]`, 'success');
-                this.subscribeRoomRunners();
                 chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
+                this.subscribeRoomRunners();
               } else {
                 uiController.showPasswordError('密碼錯誤，請重新確認！');
               }
@@ -1048,8 +1048,8 @@ class App {
         uiController.renderRoomDetails(this.roomId, this.roomName, this.hasRoomPassword);
         uiController.showToast(`已成功加入小隊 [${this.roomName}]`, 'success');
 
-        this.subscribeRoomRunners();
         chatController.attachRoom(this.roomId, this.roomName, this.selfRunner);
+        this.subscribeRoomRunners();
       } catch (err) {
         console.error('[App] Firebase 加入房間失敗:', err);
       }
@@ -1230,39 +1230,58 @@ class App {
     this.cachedRunners.set(runnerId, runnerData);
     const isSelf = runnerId === this.selfRunner.id;
 
-    // 處理最新喊話 (雙重保證：叮咚鈴聲 + 語音朗讀、震動與地圖氣泡)
+    // 1. 雙軌雲端聊天室即時接收與過去 1 小時紀錄自動載入（置於 45 秒語音過濾之外，確保 0s~60m 全數載入）
+    const remoteChatBatch = [];
+    if (runnerData.chatLog && typeof runnerData.chatLog === 'object') {
+      Object.entries(runnerData.chatLog).forEach(([key, entry]) => {
+        if (!entry || typeof entry !== 'object') return;
+        remoteChatBatch.push({
+          ...entry,
+          id: entry.id || key,
+          senderId: entry.senderId || runnerId,
+          senderName: entry.senderName || runnerData.name || '熱血跑友',
+          senderColor: entry.senderColor || runnerData.color || '#FF5E1A'
+        });
+      });
+    }
+    if (runnerData.latestShout && runnerData.latestShout.text) {
+      const sh = runnerData.latestShout;
+      const shTime = Number(sh.localTimestamp) || Number(sh.timestamp) || 0;
+      const shRawId = sh.id || `${shTime}_${sh.text}`;
+      const detId = String(shRawId).startsWith('shout_') ? String(shRawId) : `shout_${shRawId}`;
+      remoteChatBatch.push({
+        id: detId,
+        senderId: runnerId,
+        senderName: runnerData.name || '熱血跑友',
+        senderColor: runnerData.color || '#FF5E1A',
+        text: sh.text,
+        type: 'shout',
+        localTimestamp: shTime
+      });
+    }
+    if (remoteChatBatch.length > 0) {
+      chatController.ingestRemoteMessages(remoteChatBatch, { source: 'runner-relay' });
+    }
+
+    // 2. 處理最新即時語音喊話 (僅 45 秒內新喊話播報叮咚鈴聲、語音朗讀、震動與地圖氣泡，避免剛進房洗版)
     if (runnerData.latestShout && runnerData.latestShout.text) {
       const shout = runnerData.latestShout;
       const shoutId = shout.id || `${shout.localTimestamp || shout.timestamp}_${shout.text}`;
       const lastId = this.lastProcessedShouts.get(runnerId);
       const shoutTime = shout.localTimestamp || shout.timestamp || 0;
 
-      // 檢查是否為新抵達的喊話 (利用 unique shoutId，避免受手機與主機之間的時間差影響)
       const isNewShout = shoutId && shoutId !== lastId;
-      // 若是剛進入房間看到 45 秒前的歷史喊話則不朗讀，避免剛進房被轟炸
       const isNotExpired = !shoutTime || Math.abs(Date.now() - shoutTime) < 45000;
 
       if (isNewShout && isNotExpired) {
         this.lastProcessedShouts.set(runnerId, shoutId);
 
         if (!isSelf) {
-          // 1. 播放叮咚鈴聲與語音朗讀 (Android 深度優化版)
           speechService.speak(shout.text, runnerData.name);
-          // 2. 觸覺震動
           speechService.vibrate([120, 60, 120]);
-          // 3. 頂部 Toast 提示
           uiController.showToast(`${runnerData.name}：${shout.text}`, 'info');
-          // 4. 若聊天室處於本機快取模式，補記隊友喊話至 1 小時聊天室動態
-          if (chatController.syncMode === 'local') {
-            chatController.recordShoutMessage(shout.text, {
-              id: runnerId,
-              name: runnerData.name,
-              color: runnerData.color
-            });
-          }
         }
 
-        // 5. 在地圖該跑友標記上方彈出動態氣泡 (泡泡)
         mapRenderer.showShoutBubble(runnerId, shout.text, runnerData.avatar);
       }
     }
@@ -1284,14 +1303,18 @@ class App {
   }
 
   /**
-   * 發送一鍵快捷語音/泡泡喊話（並同步記錄至 1 小時聊天室供後進跑友查看）
+   * 發送一鍵快捷語音/泡泡喊話（以相同 shout.id 雙軌同步至雲端 chatLog 與 1 小時聊天室，確保無重複）
    */
   async handleSendShout(text, type = 'cheer', targetRunnerId = null) {
     if (!text) return;
     speechService.primeAudio();
-    const success = await firebaseService.sendQuickShout(text, type, targetRunnerId);
-    // 無論雲端或本機快取模式，均將喊話留存至 1 小時隊伍聊天紀錄
-    chatController.recordShoutMessage(text, this.selfRunner);
+    const shoutRes = await firebaseService.sendQuickShout(text, type, targetRunnerId);
+    const success = !!(shoutRes && shoutRes.ok);
+    const shoutMeta = (shoutRes && shoutRes.shout) ? shoutRes.shout : null;
+
+    // 同步寫入雙軌雲端 chatLog / messages 與 1 小時隊伍聊天紀錄（確定性 ID：shout_{shout.id}）
+    chatController.recordShoutMessage(text, this.selfRunner, shoutMeta);
+
     if (success) {
       mapRenderer.showShoutBubble(this.selfRunner.id, text, this.selfRunner.avatar);
       uiController.showToast(`已廣播喊話：「${text}」`, 'success');

@@ -27,6 +27,7 @@ class ChatController {
     this.syncMode = 'local'; // 'cloud' | 'local'
     this.filterMode = 'all'; // 'all' | 'shout'
     this.unreadCount = 0;
+    this.roomJoinedAt = 0;
     this.historyBannerCount = 0;
     this.historyBannerDismissed = false;
     this.messagesMap = new Map();
@@ -143,25 +144,8 @@ class ChatController {
     this.boundStorageHandler = (e) => {
       if (!this.roomId || e.key !== this.getStorageKey(this.roomId)) return;
       const incoming = this.loadLocalMessages(this.roomId);
-      let addedNew = false;
-      let newlyUnread = 0;
-
-      incoming.forEach((msg) => {
-        if (!this.messagesMap.has(msg.id)) {
-          this.messagesMap.set(msg.id, msg);
-          addedNew = true;
-          if (!this.isChatActive && !this.isSelfMessage(msg)) {
-            newlyUnread += 1;
-          }
-        }
-      });
-
-      if (addedNew) {
-        if (newlyUnread > 0) {
-          this.unreadCount += newlyUnread;
-          this.updateUnreadBadges();
-        }
-        this.renderMessages(this.isChatActive);
+      if (incoming.length > 0) {
+        this.ingestRemoteMessages(incoming, { source: 'storage' });
       }
     };
     window.addEventListener('storage', this.boundStorageHandler);
@@ -260,7 +244,7 @@ class ChatController {
   }
 
   /**
-   * 綁定當前小隊房間並啟動 1 小時紀錄載入、雲端訂閱與 60 秒過期修剪排程
+   * 綁定當前小隊房間並啟動 1 小時紀錄載入、雙軌雲端訂閱與 60 秒過期修剪排程
    */
   attachRoom(roomId, roomName, selfRunner) {
     if (!roomId) return;
@@ -270,7 +254,8 @@ class ChatController {
     this.roomName = roomName || '跑友即時小隊';
     this.selfRunner = selfRunner ? { ...selfRunner } : null;
     this.messagesMap.clear();
-    if (isRoomChanged) {
+    if (isRoomChanged || !this.roomJoinedAt) {
+      this.roomJoinedAt = Date.now();
       this.unreadCount = 0;
       this.historyBannerCount = 0;
       this.historyBannerDismissed = false;
@@ -289,9 +274,7 @@ class ChatController {
       this.messagesMap.set(msg.id, msg);
     });
 
-    if (localHistory.length > 0) {
-      this.historyBannerCount = localHistory.length;
-    }
+    this.recomputeHistoryBannerCount();
 
     this.syncMode = firebaseService.isInitialized ? 'cloud' : 'local';
     this.renderSyncStatus();
@@ -303,60 +286,118 @@ class ChatController {
     // 2. 啟動每 60 秒定期修剪過期訊息（滿 1 小時即從畫面與快取移除）
     this.startPruneTimer();
 
-    // 3. 嘗試訂閱 Firebase 雲端房間聊天串流，失敗時自動降級本機快取模式
+    // 3. 嘗試訂閱 Firebase 房間共享訊息串流；若 messages 規則未部署但 Runner Relay 可用，仍維持雲端即時同步
     if (firebaseService.isInitialized) {
       const targetRoomId = roomId;
       firebaseService.subscribeToRoomMessages(targetRoomId, CHAT_WINDOW_MS, {
         onHistory: (cloudList) => {
           if (this.roomId !== targetRoomId) return;
           this.syncMode = 'cloud';
-          const now = Date.now();
-          let mergedCount = 0;
-
-          cloudList.forEach((raw) => {
-            const normalized = this.normalizeIncomingMessage(raw, now);
-            if (normalized && !this.messagesMap.has(normalized.id)) {
-              this.messagesMap.set(normalized.id, normalized);
-              mergedCount += 1;
-            }
-          });
-
-          const totalHistory = this.messagesMap.size;
-          if (totalHistory > 0) {
-            this.historyBannerCount = totalHistory;
-          }
-          if (mergedCount > 0) {
-            this.saveLocalMessages(targetRoomId);
-          }
-
+          this.ingestRemoteMessages(cloudList, { isHistorical: true, suppressToast: true, source: 'cloud-history' });
           this.renderSyncStatus();
-          this.renderHistoryBanner();
-          this.renderMessages(this.isChatActive);
         },
         onMessage: (raw) => {
           if (this.roomId !== targetRoomId) return;
           this.syncMode = 'cloud';
-          const normalized = this.normalizeIncomingMessage(raw, Date.now());
-          if (!normalized || this.messagesMap.has(normalized.id)) return;
-
-          this.messagesMap.set(normalized.id, normalized);
-          this.saveLocalMessages(targetRoomId);
-
-          if (!this.isChatActive && !this.isSelfMessage(normalized)) {
-            this.unreadCount += 1;
-            this.updateUnreadBadges();
-          }
-
+          this.ingestRemoteMessages([raw], { source: 'cloud-stream' });
           this.renderSyncStatus();
-          this.renderMessages(this.isChatActive);
         },
-        onFallback: () => {
+        onFallback: (_reason, canUseRunnerRelay = false) => {
           if (this.roomId !== targetRoomId) return;
-          this.syncMode = 'local';
+          this.syncMode = canUseRunnerRelay ? 'cloud' : 'local';
           this.renderSyncStatus();
         }
       });
     }
+  }
+
+  recomputeHistoryBannerCount() {
+    const now = Date.now();
+    let count = 0;
+    for (const msg of this.messagesMap.values()) {
+      if (this.isWithinOneHour(msg, now) && this.getMessageTimestamp(msg) <= this.roomJoinedAt) {
+        count += 1;
+      }
+    }
+    this.historyBannerCount = count;
+  }
+
+  /**
+   * 批次匯入來自房間內其他跑友（chatLog / latestShout / 共享串流）的過去 1 小時訊息
+   * - 嚴格過濾 1 小時視窗並依 msg.id 去重（軌道 A / 軌道 B / latestShout / 本機樂觀寫入零重複）
+   * - 進房前 1 小時舊紀錄（localTimestamp < roomJoinedAt）：靜默載入並更新歷史橫幅，不洗版 Toast
+   * - 進房後隊友即時新訊息（localTimestamp >= roomJoinedAt）：立即渲染、累加未讀並於地圖頁彈出即時 Toast
+   * @param {Array<Object>|Object} messages
+   * @param {{ isHistorical?: boolean, suppressToast?: boolean, source?: string }} options
+   * @returns {{ addedTotal: number, addedHistorical: number, addedLive: number }}
+   */
+  ingestRemoteMessages(messages, options = {}) {
+    const list = Array.isArray(messages) ? messages : (messages ? [messages] : []);
+    if (list.length === 0) {
+      return { addedTotal: 0, addedHistorical: 0, addedLive: 0 };
+    }
+
+    const now = Date.now();
+    let addedHistorical = 0;
+    let addedLive = 0;
+    let newlyUnread = 0;
+    let latestToastMsg = null;
+
+    list.forEach((raw) => {
+      const normalized = this.normalizeIncomingMessage(raw, now);
+      if (!normalized || this.messagesMap.has(normalized.id)) return;
+
+      this.messagesMap.set(normalized.id, normalized);
+      const msgTs = this.getMessageTimestamp(normalized);
+      const isHistoryItem = options.isHistorical === true || (this.roomJoinedAt > 0 && msgTs < this.roomJoinedAt);
+
+      if (isHistoryItem) {
+        addedHistorical += 1;
+      } else {
+        addedLive += 1;
+        if (!this.isSelfMessage(normalized) && !this.isChatActive) {
+          newlyUnread += 1;
+          // shout 類型由地圖既有喊話邏輯彈出 Toast，此處僅對一般聊天訊息提示避免重複
+          if (normalized.type !== 'shout') {
+            if (!latestToastMsg || msgTs >= this.getMessageTimestamp(latestToastMsg)) {
+              latestToastMsg = normalized;
+            }
+          }
+        }
+      }
+    });
+
+    const addedTotal = addedHistorical + addedLive;
+    if (addedTotal === 0) {
+      return { addedTotal: 0, addedHistorical: 0, addedLive: 0 };
+    }
+
+    if (this.roomId) {
+      this.saveLocalMessages(this.roomId);
+    }
+
+    if (addedHistorical > 0) {
+      this.recomputeHistoryBannerCount();
+      this.renderHistoryBanner();
+    }
+
+    if (newlyUnread > 0) {
+      this.unreadCount += newlyUnread;
+      this.updateUnreadBadges();
+    }
+
+    this.renderMessages(this.isChatActive);
+
+    if (latestToastMsg && !options.suppressToast && !this.isChatActive && this.onNotify) {
+      this.onNotify(`聊天室｜${latestToastMsg.senderName}：${latestToastMsg.text}`, 'info');
+    }
+
+    return { addedTotal, addedHistorical, addedLive };
+  }
+
+  normalizeSafeId(rawId, fallbackPrefix, ts) {
+    const base = rawId ? String(rawId) : `${fallbackPrefix}_${ts}_${Math.random().toString(36).slice(2, 7)}`;
+    return base.replace(/[.#$\[\]\/]/g, '_').slice(0, 64);
   }
 
   normalizeIncomingMessage(raw, now = Date.now()) {
@@ -365,7 +406,7 @@ class ChatController {
     if (!text || !this.isWithinOneHour(raw, now)) return null;
     const ts = this.getMessageTimestamp(raw);
     return {
-      id: String(raw.id || `msg_${ts}_${Math.random().toString(36).slice(2, 7)}`).slice(0, 64),
+      id: this.normalizeSafeId(raw.id, 'msg', ts),
       senderId: String(raw.senderId || 'teammate'),
       senderName: sanitizeRunnerName(raw.senderName, '熱血跑友'),
       senderColor: sanitizeColor(raw.senderColor, '#FF5E1A'),
@@ -456,9 +497,13 @@ class ChatController {
   }
 
   /**
-   * 發送一般聊天訊息或系統/喊話記錄
+   * 發送一般聊天訊息或系統/喊話記錄（透過雙軌雲端寫入同步給房間內所有跑友）
+   * @param {string} rawText
+   * @param {'chat'|'shout'|'system'} type
+   * @param {Object|null} customSender
+   * @param {{ customId?: string, customTimestamp?: number, skipCloudWrite?: boolean }} options
    */
-  async sendChatMessage(rawText, type = 'chat', customSender = null) {
+  async sendChatMessage(rawText, type = 'chat', customSender = null, options = {}) {
     const text = this.sanitizeMessageText(rawText);
     if (!text || !this.roomId) return false;
 
@@ -468,9 +513,12 @@ class ChatController {
       color: '#FF5E1A'
     };
 
-    const now = Date.now();
+    const tsCandidate = Number(options.customTimestamp);
+    const now = Number.isFinite(tsCandidate) && tsCandidate > 0 ? tsCandidate : Date.now();
+    const msgId = this.normalizeSafeId(options.customId, 'msg', now);
+
     const msg = {
-      id: `msg_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      id: msgId,
       senderId: String(sender.id || 'local_runner'),
       senderName: sanitizeRunnerName(sender.name, '熱血跑友'),
       senderColor: sanitizeColor(sender.color, '#FF5E1A'),
@@ -479,21 +527,27 @@ class ChatController {
       localTimestamp: now
     };
 
+    const isNew = !this.messagesMap.has(msg.id);
     // 樂觀更新並寫入本機 1 小時快取
     this.messagesMap.set(msg.id, msg);
     this.saveLocalMessages(this.roomId);
 
-    if (!this.isChatActive && !this.isSelfMessage(msg)) {
+    if (isNew && !this.isChatActive && !this.isSelfMessage(msg)) {
       this.unreadCount += 1;
       this.updateUnreadBadges();
     }
 
     this.renderMessages(this.isChatActive);
 
-    // 若處於雲端同步模式，同步寫入 Firebase RTDB；受限則靜默降級為本機快取模式
-    if (this.syncMode === 'cloud' && firebaseService.isInitialized) {
+    // 若 Firebase 已初始化且未指定略過雲端寫入，執行雙軌寫入（跑友 chatLog + 共享 messages）
+    if (!options.skipCloudWrite && firebaseService.isInitialized) {
       const res = await firebaseService.sendRoomMessage(this.roomId, msg);
-      if (!res.ok) {
+      if (res && res.ok) {
+        if (this.syncMode !== 'cloud') {
+          this.syncMode = 'cloud';
+          this.renderSyncStatus();
+        }
+      } else if (!firebaseService.canUseRunnerRelay()) {
         this.syncMode = 'local';
         this.renderSyncStatus();
       }
@@ -503,10 +557,20 @@ class ChatController {
   }
 
   /**
-   * 將跑友快捷/自訂喊話同步記錄至 1 小時聊天室（讓後進跑友掌握先前喊話狀況）
+   * 將跑友快捷/自訂喊話以確定性 ID（shout_{shout.id}）同步寫入雙軌雲端 chatLog 與 1 小時聊天室
+   * 確保後進跑友能完整載入過去 1 小時內所有隊友發過的多筆地圖喊話，且與 latestShout 零重複。
    */
-  async recordShoutMessage(text, senderRunner = null) {
-    return this.sendChatMessage(text, 'shout', senderRunner || this.selfRunner);
+  async recordShoutMessage(text, senderRunner = null, shoutMeta = null) {
+    const rawShoutId = shoutMeta && shoutMeta.id ? String(shoutMeta.id) : null;
+    const deterministicId = rawShoutId
+      ? (rawShoutId.startsWith('shout_') ? rawShoutId : `shout_${rawShoutId}`)
+      : `shout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    return this.sendChatMessage(text, 'shout', senderRunner || this.selfRunner, {
+      customId: deterministicId,
+      customTimestamp: shoutMeta && shoutMeta.localTimestamp ? shoutMeta.localTimestamp : undefined,
+      skipCloudWrite: !!(shoutMeta && shoutMeta.skipCloudWrite)
+    });
   }
 
   updateCharCount() {

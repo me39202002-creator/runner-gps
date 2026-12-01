@@ -41,6 +41,7 @@ class FirebaseService {
     this.connectedRef = null;
     this.isInitialized = false;
     this.isConnected = false;
+    this.ownChatLogCache = new Map(); // roomId -> { synced: boolean, timestamps: Map<msgId, number> }
 
     // 回呼函式儲存
     this.onRunnerUpdatedCallback = null;
@@ -369,33 +370,38 @@ class FirebaseService {
 
   /**
    * 發送一鍵跑步快捷語音/泡泡喊話至小隊
+   * 回傳 { ok, shout } 以便聊天室以相同 shout.id 雙軌同步與去重
    * @param {string} text 喊話內容
    * @param {string} type 喊話類型 (cheer, wait, supply, warning, turnaround, sos, custom)
    * @param {string|null} targetRunnerId 目標跑友 ID (null 代表對全隊喊話)
-   * @returns {Promise<boolean>}
+   * @returns {Promise<{ ok: boolean, shout: Object }>}
    */
   async sendQuickShout(text, type = 'cheer', targetRunnerId = null) {
-    if (!this.db || !this.currentRoomId || !this.currentRunnerId) return false;
-
-    const myRunnerRef = ref(this.db, `rooms/${this.currentRoomId}/runners/${this.currentRunnerId}`);
+    const nowTs = Date.now();
     const shoutPayload = {
-      id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: `${nowTs}_${Math.random().toString(36).substring(2, 7)}`,
       text: String(text).slice(0, 50),
       type: type || 'cheer',
       targetRunnerId: targetRunnerId || null,
       timestamp: serverTimestamp(),
-      localTimestamp: Date.now()
+      localTimestamp: nowTs
     };
+
+    if (!this.db || !this.currentRoomId || !this.currentRunnerId) {
+      return { ok: false, shout: shoutPayload };
+    }
+
+    const myRunnerRef = ref(this.db, `rooms/${this.currentRoomId}/runners/${this.currentRunnerId}`);
 
     try {
       await update(myRunnerRef, {
         latestShout: shoutPayload,
         updatedAt: serverTimestamp()
       });
-      return true;
+      return { ok: true, shout: shoutPayload };
     } catch (err) {
       console.error('[FirebaseService] 發送跑友喊話失敗:', err);
-      return false;
+      return { ok: false, shout: shoutPayload };
     }
   }
 
@@ -407,7 +413,11 @@ class FirebaseService {
    */
   subscribeToRoom(roomId, onRunnerUpdated, onRunnerRemoved) {
     if (!this.db) throw new Error('Firebase 尚未初始化');
-    this.unsubscribe(); // 清除先前的監聽
+    // 僅清理先前的 runnersRef 監聽，避免拆掉已建立的 metadata 或軌道 B messages 監聽（完整清理保留給 leaveRoom/unsubscribe）
+    if (this.runnersRef) {
+      try { off(this.runnersRef); } catch (e) {}
+      this.runnersRef = null;
+    }
 
     this.onRunnerUpdatedCallback = onRunnerUpdated;
     this.onRunnerRemovedCallback = onRunnerRemoved;
@@ -528,44 +538,124 @@ class FirebaseService {
   }
 
   /**
-   * 寫入一筆聊天室訊息至 rooms/{roomId}/messages/{msgId}
-   * 若 Firebase 尚未就緒或權限受限，回傳失敗結果由呼叫端無縫降級至本機 1 小時快取，絕不拋出未捕獲例外。
+   * 檢查目前是否具備 Firebase 雲端 Runner Relay 同步能力（已初始化且通過匿名認證）
+   */
+  canUseRunnerRelay() {
+    return !!(this.db && this.auth && this.auth.currentUser);
+  }
+
+  /**
+   * 雙軌雲端寫入聊天室訊息（免更新 Firebase Console 規則即可跨手機即時同步）：
+   * - 軌道 A（Runner Relay）：寫入 rooms/{roomId}/runners/{senderId}/chatLog/{msgId}，
+   *   並順手將該跑友 chatLog 內超過 1 小時的過期鍵值設為 null 一併修剪，避免節點膨脹。
+   * - 軌道 B（Shared Stream）：同時嘗試寫入 rooms/{roomId}/messages/{msgId}（若規則尚未部署則靜默容錯）。
+   * 只要軌道 A 或軌道 B 任一成功即回傳 { ok: true, mode: 'cloud' }。
    * @param {string} roomId
    * @param {Object} messagePayload
-   * @returns {Promise<{ ok: boolean, mode?: string, reason?: string }>}
+   * @returns {Promise<{ ok: boolean, mode?: string, tracks?: Object, reason?: string }>}
    */
   async sendRoomMessage(roomId, messagePayload) {
     if (!this.db || !roomId || !messagePayload || !messagePayload.id) {
       return { ok: false, reason: 'NOT_INITIALIZED' };
     }
 
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+    let senderId = null;
+
     try {
       const user = await this.ensureAuthenticated();
-      const senderId = (user && user.uid) ? user.uid : (this.currentRunnerId || messagePayload.senderId);
-      const msgRef = ref(this.db, `rooms/${roomId}/messages/${messagePayload.id}`);
-      const payload = {
-        id: String(messagePayload.id).slice(0, 64),
-        senderId: String(senderId || 'anon'),
-        senderName: String(messagePayload.senderName || '熱血跑友').slice(0, 32),
-        senderColor: String(messagePayload.senderColor || '#FF5E1A').slice(0, 16),
-        text: String(messagePayload.text || '').slice(0, 200),
-        type: ['chat', 'shout', 'system'].includes(messagePayload.type) ? messagePayload.type : 'chat',
-        localTimestamp: Number(messagePayload.localTimestamp) || Date.now(),
-        timestamp: serverTimestamp()
-      };
-
-      await set(msgRef, payload);
-      return { ok: true, mode: 'cloud' };
+      senderId = (user && user.uid) ? user.uid : (this.currentRunnerId || messagePayload.senderId);
     } catch (err) {
-      const reason = (err && (err.code || err.message)) || 'WRITE_FAILED';
-      console.warn('[FirebaseService] 寫入聊天室訊息受限，將由前端降級本機快取:', reason);
-      return { ok: false, reason };
+      return { ok: false, reason: (err && (err.code || err.message)) || 'AUTH_FAILED' };
     }
+
+    const safeMsgId = String(messagePayload.id).replace(/[.#$\[\]\/]/g, '_').slice(0, 64);
+    const nowTs = Number(messagePayload.localTimestamp) || Date.now();
+    const cutoff = Date.now() - ONE_HOUR_MS;
+
+    const payload = {
+      id: safeMsgId,
+      senderId: String(senderId || 'anon'),
+      senderName: String(messagePayload.senderName || '熱血跑友').slice(0, 32),
+      senderColor: String(messagePayload.senderColor || '#FF5E1A').slice(0, 16),
+      text: String(messagePayload.text || '').slice(0, 200),
+      type: ['chat', 'shout', 'system'].includes(messagePayload.type) ? messagePayload.type : 'chat',
+      localTimestamp: nowTs,
+      timestamp: serverTimestamp()
+    };
+
+    // 軌道 A：寫入跑友自有節點 chatLog 並順手修剪 >1 小時舊鍵值
+    const writeTrackA = async () => {
+      if (!senderId) throw new Error('NO_SENDER_ID');
+      const chatLogRef = ref(this.db, `rooms/${roomId}/runners/${senderId}/chatLog`);
+      let roomCache = this.ownChatLogCache.get(roomId);
+      if (!roomCache) {
+        roomCache = { synced: false, timestamps: new Map() };
+        this.ownChatLogCache.set(roomId, roomCache);
+      }
+
+      // 首次寫入該房間時讀取雲端既有 chatLog，一併清掉跨工作階段遺留的 >1 小時過期訊息
+      if (!roomCache.synced) {
+        try {
+          const snap = await get(chatLogRef);
+          if (snap.exists()) {
+            const existing = snap.val();
+            if (existing && typeof existing === 'object') {
+              Object.entries(existing).forEach(([k, v]) => {
+                const ts = v && (Number(v.localTimestamp) || Number(v.timestamp)) || 0;
+                roomCache.timestamps.set(k, ts);
+              });
+            }
+          }
+          roomCache.synced = true;
+        } catch (e) {
+          // 讀取失敗不阻斷寫入
+        }
+      }
+
+      const patch = {};
+      for (const [key, ts] of roomCache.timestamps.entries()) {
+        if (ts < cutoff) {
+          patch[key] = null;
+          roomCache.timestamps.delete(key);
+        }
+      }
+      patch[safeMsgId] = payload;
+      await update(chatLogRef, patch);
+      roomCache.timestamps.set(safeMsgId, nowTs);
+      return true;
+    };
+
+    // 軌道 B：寫入房間共享 messages 節點（雲端規則尚未更新時靜默容錯）
+    const writeTrackB = async () => {
+      const msgRef = ref(this.db, `rooms/${roomId}/messages/${safeMsgId}`);
+      await set(msgRef, payload);
+      return true;
+    };
+
+    const [resA, resB] = await Promise.allSettled([writeTrackA(), writeTrackB()]);
+    const trackAOk = resA.status === 'fulfilled' && resA.value === true;
+    const trackBOk = resB.status === 'fulfilled' && resB.value === true;
+
+    if (trackAOk || trackBOk) {
+      return {
+        ok: true,
+        mode: 'cloud',
+        tracks: { runnerRelay: trackAOk, sharedMessages: trackBOk }
+      };
+    }
+
+    const reasonA = resA.status === 'rejected' ? (resA.reason && (resA.reason.code || resA.reason.message)) : null;
+    const reasonB = resB.status === 'rejected' ? (resB.reason && (resB.reason.code || resB.reason.message)) : null;
+    const reason = reasonA || reasonB || 'WRITE_FAILED';
+    console.warn('[FirebaseService] 雙軌寫入聊天室訊息均受限，降級本機快取:', reason);
+    return { ok: false, reason };
   }
 
   /**
    * 訂閱房間過去 1 小時內之聊天室訊息串流（rooms/{roomId}/messages）
-   * 支援無索引降級與 PERMISSION_DENIED 自動通知切換至本機 1 小時快取模式。
+   * 若 messages 節點尚未部署規則（PERMISSION_DENIED），只要已登入且連線至 rooms/{roomId}/runners，
+   * 仍回報 canUseRunnerRelay = true 以維持雲端即時同步（透過跑友 chatLog 雙軌中繼），不誤降級純本機模式。
    * @param {string} roomId
    * @param {number} windowMs 時間視窗毫秒數（預設 1 小時）
    * @param {{ onHistory?: Function, onMessage?: Function, onFallback?: Function }} handlers
@@ -578,14 +668,14 @@ class FirebaseService {
     const onFallback = typeof handlers.onFallback === 'function' ? handlers.onFallback : () => {};
 
     if (!this.db || !roomId) {
-      onFallback('NOT_INITIALIZED');
+      onFallback('NOT_INITIALIZED', false);
       return;
     }
 
     try {
       await this.ensureAuthenticated();
     } catch (err) {
-      onFallback((err && err.code) || 'AUTH_FAILED');
+      onFallback((err && err.code) || 'AUTH_FAILED', false);
       return;
     }
 
@@ -601,10 +691,11 @@ class FirebaseService {
       this.messagesQueryRef = q;
       initialSnap = await get(q);
     } catch (err) {
+      if (this.messagesRef !== baseRef) return;
       const msg = String((err && err.message) || '');
       if (msg.toLowerCase().includes('permission_denied') || (err && err.code === 'PERMISSION_DENIED')) {
         this.unsubscribeRoomMessages();
-        onFallback('PERMISSION_DENIED');
+        onFallback('PERMISSION_DENIED', this.canUseRunnerRelay());
         return;
       }
       // 若雲端尚未部署 .indexOn，降級為讀取節點並由前端過濾 1 小時視窗
@@ -613,11 +704,15 @@ class FirebaseService {
       try {
         initialSnap = await get(baseRef);
       } catch (fallbackErr) {
+        if (this.messagesRef !== baseRef) return;
         this.unsubscribeRoomMessages();
-        onFallback((fallbackErr && (fallbackErr.code || fallbackErr.message)) || 'READ_FAILED');
+        onFallback((fallbackErr && (fallbackErr.code || fallbackErr.message)) || 'READ_FAILED', this.canUseRunnerRelay());
         return;
       }
     }
+
+    // 防止離開或切換房間後，過期非同步請求又把舊房間監聽掛回
+    if (this.messagesRef !== baseRef) return;
 
     const initialList = [];
     const seenIds = new Set();
@@ -651,9 +746,9 @@ class FirebaseService {
         onMessage({ ...val, id, localTimestamp: ts });
       },
       (err) => {
-        console.warn('[FirebaseService] 聊天室即時監聽受限，降級本機快取:', err && (err.code || err.message));
+        console.warn('[FirebaseService] 共享訊息節點監聽受限，切換為跑友雙軌雲端同步:', err && (err.code || err.message));
         this.unsubscribeRoomMessages();
-        onFallback((err && (err.code || err.message)) || 'STREAM_FAILED');
+        onFallback((err && (err.code || err.message)) || 'STREAM_FAILED', this.canUseRunnerRelay());
       }
     );
   }
