@@ -13,6 +13,9 @@ import {
   get,
   update,
   remove,
+  query,
+  orderByChild,
+  startAt,
   onValue,
   onChildAdded,
   onChildChanged,
@@ -33,6 +36,8 @@ class FirebaseService {
     this.currentRunnerId = null;
     this.runnersRef = null;
     this.metaRef = null;
+    this.messagesRef = null;
+    this.messagesQueryRef = null;
     this.connectedRef = null;
     this.isInitialized = false;
     this.isConnected = false;
@@ -523,6 +528,151 @@ class FirebaseService {
   }
 
   /**
+   * 寫入一筆聊天室訊息至 rooms/{roomId}/messages/{msgId}
+   * 若 Firebase 尚未就緒或權限受限，回傳失敗結果由呼叫端無縫降級至本機 1 小時快取，絕不拋出未捕獲例外。
+   * @param {string} roomId
+   * @param {Object} messagePayload
+   * @returns {Promise<{ ok: boolean, mode?: string, reason?: string }>}
+   */
+  async sendRoomMessage(roomId, messagePayload) {
+    if (!this.db || !roomId || !messagePayload || !messagePayload.id) {
+      return { ok: false, reason: 'NOT_INITIALIZED' };
+    }
+
+    try {
+      const user = await this.ensureAuthenticated();
+      const senderId = (user && user.uid) ? user.uid : (this.currentRunnerId || messagePayload.senderId);
+      const msgRef = ref(this.db, `rooms/${roomId}/messages/${messagePayload.id}`);
+      const payload = {
+        id: String(messagePayload.id).slice(0, 64),
+        senderId: String(senderId || 'anon'),
+        senderName: String(messagePayload.senderName || '熱血跑友').slice(0, 32),
+        senderColor: String(messagePayload.senderColor || '#FF5E1A').slice(0, 16),
+        text: String(messagePayload.text || '').slice(0, 200),
+        type: ['chat', 'shout', 'system'].includes(messagePayload.type) ? messagePayload.type : 'chat',
+        localTimestamp: Number(messagePayload.localTimestamp) || Date.now(),
+        timestamp: serverTimestamp()
+      };
+
+      await set(msgRef, payload);
+      return { ok: true, mode: 'cloud' };
+    } catch (err) {
+      const reason = (err && (err.code || err.message)) || 'WRITE_FAILED';
+      console.warn('[FirebaseService] 寫入聊天室訊息受限，將由前端降級本機快取:', reason);
+      return { ok: false, reason };
+    }
+  }
+
+  /**
+   * 訂閱房間過去 1 小時內之聊天室訊息串流（rooms/{roomId}/messages）
+   * 支援無索引降級與 PERMISSION_DENIED 自動通知切換至本機 1 小時快取模式。
+   * @param {string} roomId
+   * @param {number} windowMs 時間視窗毫秒數（預設 1 小時）
+   * @param {{ onHistory?: Function, onMessage?: Function, onFallback?: Function }} handlers
+   */
+  async subscribeToRoomMessages(roomId, windowMs = 3600000, handlers = {}) {
+    this.unsubscribeRoomMessages();
+
+    const onHistory = typeof handlers.onHistory === 'function' ? handlers.onHistory : () => {};
+    const onMessage = typeof handlers.onMessage === 'function' ? handlers.onMessage : () => {};
+    const onFallback = typeof handlers.onFallback === 'function' ? handlers.onFallback : () => {};
+
+    if (!this.db || !roomId) {
+      onFallback('NOT_INITIALIZED');
+      return;
+    }
+
+    try {
+      await this.ensureAuthenticated();
+    } catch (err) {
+      onFallback((err && err.code) || 'AUTH_FAILED');
+      return;
+    }
+
+    const cutoff = Date.now() - windowMs;
+    const baseRef = ref(this.db, `rooms/${roomId}/messages`);
+    this.messagesRef = baseRef;
+
+    let initialSnap = null;
+    let useIndexedQuery = true;
+
+    try {
+      const q = query(baseRef, orderByChild('localTimestamp'), startAt(cutoff));
+      this.messagesQueryRef = q;
+      initialSnap = await get(q);
+    } catch (err) {
+      const msg = String((err && err.message) || '');
+      if (msg.toLowerCase().includes('permission_denied') || (err && err.code === 'PERMISSION_DENIED')) {
+        this.unsubscribeRoomMessages();
+        onFallback('PERMISSION_DENIED');
+        return;
+      }
+      // 若雲端尚未部署 .indexOn，降級為讀取節點並由前端過濾 1 小時視窗
+      useIndexedQuery = false;
+      this.messagesQueryRef = null;
+      try {
+        initialSnap = await get(baseRef);
+      } catch (fallbackErr) {
+        this.unsubscribeRoomMessages();
+        onFallback((fallbackErr && (fallbackErr.code || fallbackErr.message)) || 'READ_FAILED');
+        return;
+      }
+    }
+
+    const initialList = [];
+    const seenIds = new Set();
+    if (initialSnap && initialSnap.exists()) {
+      initialSnap.forEach((childSnap) => {
+        const val = childSnap.val();
+        if (!val || typeof val !== 'object') return;
+        const ts = Number(val.localTimestamp) || Number(val.timestamp) || 0;
+        if (ts >= cutoff) {
+          const item = { ...val, id: val.id || childSnap.key, localTimestamp: ts };
+          initialList.push(item);
+          seenIds.add(item.id);
+        }
+      });
+    }
+
+    initialList.sort((a, b) => (a.localTimestamp || 0) - (b.localTimestamp || 0));
+    onHistory(initialList);
+
+    const listenTarget = useIndexedQuery && this.messagesQueryRef ? this.messagesQueryRef : baseRef;
+    onChildAdded(
+      listenTarget,
+      (snapshot) => {
+        const val = snapshot.val();
+        if (!val || typeof val !== 'object') return;
+        const id = val.id || snapshot.key;
+        if (seenIds.has(id)) return;
+        const ts = Number(val.localTimestamp) || Number(val.timestamp) || 0;
+        if (ts < Date.now() - windowMs) return;
+        seenIds.add(id);
+        onMessage({ ...val, id, localTimestamp: ts });
+      },
+      (err) => {
+        console.warn('[FirebaseService] 聊天室即時監聽受限，降級本機快取:', err && (err.code || err.message));
+        this.unsubscribeRoomMessages();
+        onFallback((err && (err.code || err.message)) || 'STREAM_FAILED');
+      }
+    );
+  }
+
+  /**
+   * 取消聊天室訊息監聽
+   */
+  unsubscribeRoomMessages() {
+    if (this.messagesQueryRef) {
+      try { off(this.messagesQueryRef); } catch (e) {}
+      this.messagesQueryRef = null;
+    }
+    if (this.messagesRef) {
+      try { off(this.messagesRef); } catch (e) {}
+      this.messagesRef = null;
+    }
+  }
+
+  /**
    * 取消資料庫監聽
    */
   unsubscribe() {
@@ -534,6 +684,7 @@ class FirebaseService {
       try { off(this.metaRef); } catch (e) {}
       this.metaRef = null;
     }
+    this.unsubscribeRoomMessages();
     this.onRunnerUpdatedCallback = null;
     this.onRunnerRemovedCallback = null;
   }

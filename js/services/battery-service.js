@@ -3,6 +3,7 @@
  * @description 電量監控服務：封裝瀏覽器與 APP 原生 Battery Status API
  * 支援獲取即時剩餘電量百分比 (0-100%)、充電狀態 (Charging State)，
  * 並即時監聽電量變化與充電線拔插事件，低於 20% 提供低電量警示。
+ * 回傳語意化 SVG 圖示鍵名 (iconKey) 以遵循統一線形圖示規範。
  */
 
 class BatteryService {
@@ -25,13 +26,11 @@ class BatteryService {
         this.isSupported = true;
         this.updateState();
 
-        // 綁定原生電量變更事件
         this.battery.addEventListener('levelchange', () => {
           this.updateState();
           this.notify();
         });
 
-        // 綁定充電狀態變更事件 (接上或拔除充電器)
         this.battery.addEventListener('chargingchange', () => {
           this.updateState();
           this.notify();
@@ -80,22 +79,26 @@ class BatteryService {
   }
 
   /**
-   * 格式化跑友電量物件為 UI 顯示字串與顏色樣式
-   * @param {Object|number|null} batteryData 
-   * @returns {{ icon: string, text: string, colorClass: string, isLow: boolean, isCharging: boolean }}
+   * 格式化跑友電量物件為 UI 顯示字串、語意 SVG 鍵名與狀態色票
+   * @param {Object|number|null} batteryData
+   * @returns {{ iconKey: string, symbolId: string, icon: string, text: string, fullText: string, colorClass: string, badgeBg: string, badgeBorder: string, isLow: boolean, isCharging: boolean }}
    */
   formatBattery(batteryData) {
+    const unknownState = {
+      iconKey: 'battery',
+      symbolId: 'ic-battery',
+      icon: '',
+      text: '--%',
+      fullText: '電量未知',
+      colorClass: 'text-[#A4ABB8]',
+      badgeBg: 'bg-[#1C1F24]',
+      badgeBorder: 'border-[#303642]',
+      isLow: false,
+      isCharging: false
+    };
+
     if (batteryData == null) {
-      return {
-        icon: '🔋',
-        text: '--%',
-        fullText: '電量未知',
-        colorClass: 'text-slate-400',
-        badgeBg: 'bg-slate-800',
-        badgeBorder: 'border-slate-700',
-        isLow: false,
-        isCharging: false
-      };
+      return unknownState;
     }
 
     let level = null;
@@ -108,30 +111,22 @@ class BatteryService {
       charging = !!batteryData.charging;
     }
 
-    if (level == null || isNaN(level)) {
-      return {
-        icon: '🔋',
-        text: '--%',
-        fullText: '電量未知',
-        colorClass: 'text-slate-400',
-        badgeBg: 'bg-slate-800',
-        badgeBorder: 'border-slate-700',
-        isLow: false,
-        isCharging: false
-      };
+    if (level == null || Number.isNaN(level)) {
+      return unknownState;
     }
 
-    // 限制範圍在 0 ~ 100
     level = Math.max(0, Math.min(100, level));
 
     if (charging) {
       return {
-        icon: '⚡',
+        iconKey: 'battery-charge',
+        symbolId: 'ic-battery-charge',
+        icon: '',
         text: `${level}%`,
-        fullText: `⚡ ${level}% (充電中)`,
-        colorClass: 'text-emerald-400 font-bold',
-        badgeBg: 'bg-emerald-500/15',
-        badgeBorder: 'border-emerald-500/40',
+        fullText: `${level}% (充電中)`,
+        colorClass: 'text-[#22C55E] font-bold',
+        badgeBg: 'bg-[#22C55E]/15',
+        badgeBorder: 'border-[#22C55E]/40',
         isLow: false,
         isCharging: true
       };
@@ -139,12 +134,14 @@ class BatteryService {
 
     if (level <= 20) {
       return {
-        icon: '🪫',
+        iconKey: 'battery-low',
+        symbolId: 'ic-battery-low',
+        icon: '',
         text: `${level}%`,
-        fullText: `🪫 ${level}% (低電量)`,
-        colorClass: 'text-rose-400 font-bold animate-pulse',
-        badgeBg: 'bg-rose-500/20',
-        badgeBorder: 'border-rose-500/50',
+        fullText: `${level}% (低電量)`,
+        colorClass: 'text-[#EF4444] font-bold',
+        badgeBg: 'bg-[#EF4444]/15',
+        badgeBorder: 'border-[#EF4444]/45',
         isLow: true,
         isCharging: false
       };
@@ -152,24 +149,28 @@ class BatteryService {
 
     if (level <= 50) {
       return {
-        icon: '🔋',
+        iconKey: 'battery',
+        symbolId: 'ic-battery',
+        icon: '',
         text: `${level}%`,
-        fullText: `🔋 ${level}%`,
-        colorClass: 'text-amber-400 font-medium',
-        badgeBg: 'bg-amber-500/15',
-        badgeBorder: 'border-amber-500/30',
+        fullText: `${level}%`,
+        colorClass: 'text-[#F59E0B] font-semibold',
+        badgeBg: 'bg-[#F59E0B]/15',
+        badgeBorder: 'border-[#F59E0B]/35',
         isLow: false,
         isCharging: false
       };
     }
 
     return {
-      icon: '🔋',
+      iconKey: 'battery',
+      symbolId: 'ic-battery',
+      icon: '',
       text: `${level}%`,
-      fullText: `🔋 ${level}%`,
-      colorClass: 'text-emerald-400 font-medium',
-      badgeBg: 'bg-emerald-500/10',
-      badgeBorder: 'border-emerald-500/30',
+      fullText: `${level}%`,
+      colorClass: 'text-[#22C55E] font-semibold',
+      badgeBg: 'bg-[#22C55E]/12',
+      badgeBorder: 'border-[#22C55E]/35',
       isLow: false,
       isCharging: false
     };

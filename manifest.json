@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0A0F1D",
-  "theme_color": "#0E172B",
+  "background_color": "#0B0C0E",
+  "theme_color": "#0B0C0E",
   "categories": ["sports", "fitness", "navigation"],
   "icons": [
     {

@@ -3,7 +3,7 @@
  * @description PWA Service Worker - 跑友即時地圖離線快取與加速
  */
 
-const CACHE_NAME = 'runner-gps-v20261119_voice';
+const CACHE_NAME = 'runner-gps-v20261201_clean';
 
 const STATIC_PRECACHE = [
   './',
@@ -18,8 +18,10 @@ const STATIC_PRECACHE = [
   './js/services/battery-service.js',
   './js/services/speech-service.js',
   './js/services/kalman-filter.js',
+  './js/components/svg-icon.js',
   './js/components/map-renderer.js',
   './js/components/ui-controller.js',
+  './js/components/chat-controller.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

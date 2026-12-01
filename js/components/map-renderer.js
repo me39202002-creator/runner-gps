@@ -1,19 +1,20 @@
 /**
  * @file map-renderer.js
  * @description UI 與地圖渲染層：Google Maps 向量渲染器
- * 針對深藍運動科技風優化，支援客製化夜間模式配色 (Night Mode Styling)、
- * 向量指針 Marker、自訂軌跡 Polyline 及視角邊界縮放。
+ * 採用瑞士戶外儀表板霧面石墨地形配色 (Matte Graphite Topographic Style)，
+ * 支援銳利無光暈向量指針 Marker、自訂軌跡 Polyline、安全 InfoWindow 及視角邊界縮放。
  */
 
 import { createSafeElement } from '../security.js';
+import { createSvgIcon } from './svg-icon.js';
 import { formatPace } from '../services/geolocation-service.js';
 import { batteryService } from '../services/battery-service.js';
 
-// Google 地圖深藍夜間模式配色方案
+// Google 地圖霧面石墨地形配色方案（突顯 #FF5E1A 與高對比跑友軌跡）
 const DARK_MAP_STYLES = [
-  { elementType: 'geometry', stylers: [{ color: '#131E32' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0A0F1D' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#94A3B8' }] },
+  { elementType: 'geometry', stylers: [{ color: '#141619' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0B0C0E' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#8A92A0' }] },
   {
     featureType: 'administrative.locality',
     elementType: 'labels.text.fill',
@@ -25,39 +26,49 @@ const DARK_MAP_STYLES = [
     stylers: [{ visibility: 'off' }]
   },
   {
+    featureType: 'poi.park',
+    elementType: 'geometry',
+    stylers: [{ color: '#171F1B' }]
+  },
+  {
+    featureType: 'landscape.natural',
+    elementType: 'geometry',
+    stylers: [{ color: '#161A1D' }]
+  },
+  {
     featureType: 'road',
     elementType: 'geometry',
-    stylers: [{ color: '#24344D' }]
+    stylers: [{ color: '#242830' }]
   },
   {
     featureType: 'road',
     elementType: 'geometry.stroke',
-    stylers: [{ color: '#18263E' }]
+    stylers: [{ color: '#181B20' }]
   },
   {
     featureType: 'road',
     elementType: 'labels.text.fill',
-    stylers: [{ color: '#64748B' }]
+    stylers: [{ color: '#707887' }]
   },
   {
     featureType: 'road.highway',
     elementType: 'geometry',
-    stylers: [{ color: '#2A436A' }]
+    stylers: [{ color: '#323844' }]
   },
   {
     featureType: 'transit',
     elementType: 'geometry',
-    stylers: [{ color: '#1A2942' }]
+    stylers: [{ color: '#1C2026' }]
   },
   {
     featureType: 'water',
     elementType: 'geometry',
-    stylers: [{ color: '#091322' }]
+    stylers: [{ color: '#0C0E12' }]
   },
   {
     featureType: 'water',
     elementType: 'labels.text.fill',
-    stylers: [{ color: '#38BDF8' }]
+    stylers: [{ color: '#64748B' }]
   }
 ];
 
@@ -88,7 +99,6 @@ class MapRenderer {
       throw new Error('未設定 Google Maps API Key');
     }
 
-    // 監聽 Google Maps 認證狀態
     window.gm_authFailure = () => {
       console.warn('[MapRenderer] Google Maps API 認證警告：請確認 Google Cloud 專案是否啟用 Maps JavaScript API。');
     };
@@ -111,7 +121,7 @@ class MapRenderer {
   }
 
   /**
-   * 初始化深色地圖實例
+   * 初始化深炭灰地形地圖實例
    */
   initMap(containerId, defaultCenter = { lat: 25.033964, lng: 121.564468, zoom: 16 }) {
     if (!this.isMapReady || !window.google || !window.google.maps) {
@@ -135,7 +145,16 @@ class MapRenderer {
       }
     });
 
-    console.log('[MapRenderer] 暗黑模式 Google 地圖初始化完成');
+    console.log('[MapRenderer] 霧面石墨地形 Google 地圖初始化完成');
+  }
+
+  /**
+   * 切換回地圖視圖後觸發安全重繪，避免容器顯示後圖磚錯位
+   */
+  triggerResize() {
+    if (this.map && window.google && window.google.maps) {
+      google.maps.event.trigger(this.map, 'resize');
+    }
   }
 
   setSelfRunnerId(id) {
@@ -143,86 +162,77 @@ class MapRenderer {
   }
 
   /**
-   * 生成運動風 Marker SVG
+   * 生成銳利無光暈的專業戶外跑友 Marker SVG
    */
   generateMarkerIcon(color, avatar, isOnline = true, isSelf = false) {
     const opacity = isOnline ? '1.0' : '0.5';
-    const ringColor = isSelf ? '#05D5A4' : '#F59E0B';
-    const mainColor = color || '#05D5A4';
+    const mainColor = color || '#FF5E1A';
+    const ringColor = isSelf ? '#FF5E1A' : '#363C47';
+    const safeAvatar = String(avatar || '●').replace(/[<>&"']/g, '');
 
     const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="58" viewBox="0 0 48 58" opacity="${opacity}">
-        <defs>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="${mainColor}" flood-opacity="0.45"/>
-          </filter>
-        </defs>
-        <!-- 跑友指針外框 -->
-        <path d="M 24 2 C 12 2 3 11 3 23 C 3 35 24 56 24 56 C 24 56 45 35 45 23 C 45 11 36 2 24 2 Z"
-              fill="#0E172B" stroke="${mainColor}" stroke-width="${isSelf ? '3' : '2'}" filter="url(#glow)"/>
-        <!-- 內圈呼吸色環 -->
-        <circle cx="24" cy="23" r="14" fill="#18263E" stroke="${ringColor}" stroke-width="1.5" />
-        <!-- 跑友 Emoji / 隊長皇冠 -->
-        <text x="24" y="29" font-size="16" text-anchor="middle" font-family="Apple Color Emoji, Segoe UI Emoji, sans-serif">${avatar || '🏃'}</text>
+      <svg xmlns="http://www.w3.org/2000/svg" width="46" height="56" viewBox="0 0 46 56" opacity="${opacity}">
+        <path d="M 23 2 C 11.5 2 2.5 11 2.5 22.5 C 2.5 34.5 23 54 23 54 C 23 54 43.5 34.5 43.5 22.5 C 43.5 11 34.5 2 23 2 Z"
+              fill="#141619" stroke="${mainColor}" stroke-width="${isSelf ? '3' : '2.5'}" />
+        <circle cx="23" cy="22.5" r="14" fill="#1C1F24" stroke="${ringColor}" stroke-width="1.25" />
+        <text x="23" y="28.5" font-size="15" text-anchor="middle" font-family="Apple Color Emoji, Segoe UI Emoji, sans-serif">${safeAvatar}</text>
       </svg>
     `;
 
     return {
       url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
-      scaledSize: new google.maps.Size(48, 58),
-      anchor: new google.maps.Point(24, 56)
+      scaledSize: new google.maps.Size(46, 56),
+      anchor: new google.maps.Point(23, 54)
     };
   }
 
   /**
-   * 安全建立 InfoWindow 內容 (含跑友即時電量與一鍵喊話快捷鍵)
+   * 安全建立 InfoWindow 內容 (含等寬數據、SVG 電量徽章與去彩虹化一鍵喊話)
    */
   createSafeInfoWindowContent(runner, isSelf = false) {
     const isOnline = runner.isOnline !== false;
     const speedStr = runner.speed ? `${(runner.speed * 3.6).toFixed(1)} km/h` : '靜止中';
     const paceStr = formatPace(runner.speed);
     const distStr = `${((runner.totalDistanceMeters || 0) / 1000).toFixed(1)} km`;
-
-    // 格式化跑友電量
     const bat = batteryService.formatBattery(runner.battery);
 
-    // 快速喊話按鈕區 (針對隊友，點擊可直接發送語音/泡泡)
     let shoutActions = null;
     if (!isSelf && this.onQuickShoutCallback) {
-      shoutActions = createSafeElement('div', { class: 'pt-2 border-t border-slate-700/80 space-y-1.5' }, [
-        createSafeElement('div', { class: 'text-[10px] text-teal-400 font-bold flex items-center gap-1' }, [
-          createSafeElement('span', {}, '💬'),
-          createSafeElement('span', {}, '一鍵對他喊話：')
+      const quickOptions = [
+        { label: '加油衝刺', shout: '大家加油！最後衝刺！', type: 'cheer', icon: 'ic-bolt', warn: false },
+        { label: '等我一下', shout: '等我一下！放慢配速', type: 'wait', icon: 'ic-hand-stop', warn: false },
+        { label: '補給站見', shout: '我在補給站等大家', type: 'supply', icon: 'ic-droplet', warn: false },
+        { label: '注意路況', shout: '注意前方路況，小心紅燈！', type: 'warning', icon: 'ic-alert-triangle', warn: true }
+      ];
+
+      shoutActions = createSafeElement('div', { class: 'pt-2 border-t border-[#262A32] space-y-1.5' }, [
+        createSafeElement('div', { class: 'text-[10px] text-[#A4ABB8] font-semibold uppercase tracking-wider flex items-center gap-1' }, [
+          createSvgIcon('ic-megaphone', 'w-3 h-3 text-[#FF7A40]'),
+          createSafeElement('span', {}, '一鍵對他喊話')
         ]),
-        createSafeElement('div', { class: 'grid grid-cols-2 gap-1 text-[11px]' }, [
-          createSafeElement('button', {
-            type: 'button',
-            class: 'p-1 px-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 border border-teal-500/30 font-semibold transition active:scale-95 text-center',
-            'data-shout': '大家加油！最後衝刺！',
-            'data-type': 'cheer'
-          }, '🏃‍♂️ 加油衝刺'),
-          createSafeElement('button', {
-            type: 'button',
-            class: 'p-1 px-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-semibold transition active:scale-95 text-center',
-            'data-shout': '等我一下！放慢配速',
-            'data-type': 'wait'
-          }, '🛑 等我一下'),
-          createSafeElement('button', {
-            type: 'button',
-            class: 'p-1 px-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 font-semibold transition active:scale-95 text-center',
-            'data-shout': '我在補給站等大家',
-            'data-type': 'supply'
-          }, '🥤 補給站見'),
-          createSafeElement('button', {
-            type: 'button',
-            class: 'p-1 px-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold transition active:scale-95 text-center',
-            'data-shout': '注意前方路況，小心紅燈！',
-            'data-type': 'warning'
-          }, '⚠️ 注意路況')
-        ])
+        createSafeElement(
+          'div',
+          { class: 'grid grid-cols-2 gap-1.5 text-[11px]' },
+          quickOptions.map((opt) =>
+            createSafeElement(
+              'button',
+              {
+                type: 'button',
+                class: opt.warn
+                  ? 'p-1.5 rounded-[8px] bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/45 font-semibold transition flex items-center justify-center gap-1'
+                  : 'p-1.5 rounded-[8px] bg-[#1C1F24] hover:bg-[#252930] text-[#F5F6F8] border border-[#303642] font-semibold transition flex items-center justify-center gap-1',
+                'data-shout': opt.shout,
+                'data-type': opt.type
+              },
+              [
+                createSvgIcon(opt.icon, opt.warn ? 'w-3 h-3 text-[#F59E0B]' : 'w-3 h-3 text-[#A4ABB8]'),
+                createSafeElement('span', {}, opt.label)
+              ]
+            )
+          )
+        )
       ]);
 
-      // 綁定喊話點擊
       shoutActions.querySelectorAll('button[data-shout]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -234,31 +244,35 @@ class MapRenderer {
       });
     }
 
-    return createSafeElement('div', { class: 'p-2 min-w-[190px] bg-[#131E32] text-white rounded-xl font-sans text-xs space-y-1.5' }, [
-      // 標題列：頭像、暱稱、電量標籤、在線狀態
-      createSafeElement('div', { class: 'flex items-center gap-1.5 border-b border-slate-700 pb-1.5' }, [
-        createSafeElement('span', { class: 'text-lg' }, runner.avatar || '🏃'),
-        createSafeElement('span', { class: 'font-bold text-sm text-teal-300 truncate max-w-[90px]' }, runner.name || '跑友'),
-        // 電量膠囊標籤
+    return createSafeElement('div', { class: 'p-3 min-w-[205px] bg-[#141619] text-[#F5F6F8] rounded-[12px] font-sans text-xs space-y-2' }, [
+      createSafeElement('div', { class: 'flex items-center gap-1.5 border-b border-[#262A32] pb-2' }, [
+        createSafeElement('span', { class: 'text-base leading-none' }, runner.avatar || '🏃‍♂️'),
+        createSafeElement('span', { class: 'font-bold text-sm text-[#F5F6F8] truncate max-w-[92px]' }, runner.name || '跑友'),
+        createSafeElement(
+          'span',
+          {
+            class: `text-[10px] px-1.5 py-0.5 rounded-[4px] telemetry-num ${bat.badgeBg} ${bat.colorClass} border ${bat.badgeBorder} inline-flex items-center gap-1 ml-auto`
+          },
+          [
+            createSvgIcon(bat.symbolId, 'w-3 h-3'),
+            createSafeElement('span', {}, bat.text)
+          ]
+        ),
         createSafeElement('span', {
-          class: `text-[10px] px-1.5 py-0.5 rounded font-mono ${bat.badgeBg} ${bat.colorClass} border ${bat.badgeBorder} flex items-center gap-0.5 ml-auto`
-        }, `${bat.icon} ${bat.text}`),
-        // 在線狀態點
-        createSafeElement('span', {
-          class: `w-2 h-2 rounded-full flex-shrink-0 ${isOnline ? 'bg-emerald-400' : 'bg-slate-500'}`
+          class: `w-2 h-2 rounded-full flex-shrink-0 ${isOnline ? 'bg-[#22C55E]' : 'bg-[#707887]'}`
         })
       ]),
-      createSafeElement('div', { class: 'flex justify-between text-slate-300' }, [
-        createSafeElement('span', { class: 'text-slate-400' }, '即時配速:'),
-        createSafeElement('span', { class: 'font-mono font-bold text-teal-400' }, paceStr)
+      createSafeElement('div', { class: 'flex justify-between items-center text-[#A4ABB8]' }, [
+        createSafeElement('span', { class: 'telemetry-label' }, '即時配速'),
+        createSafeElement('span', { class: 'telemetry-num font-bold text-[#FF7A40]' }, paceStr)
       ]),
-      createSafeElement('div', { class: 'flex justify-between text-slate-300' }, [
-        createSafeElement('span', { class: 'text-slate-400' }, '當前速度:'),
-        createSafeElement('span', { class: 'font-mono' }, speedStr)
+      createSafeElement('div', { class: 'flex justify-between items-center text-[#A4ABB8]' }, [
+        createSafeElement('span', { class: 'telemetry-label' }, '當前速度'),
+        createSafeElement('span', { class: 'telemetry-num text-[#F5F6F8] font-semibold' }, speedStr)
       ]),
-      createSafeElement('div', { class: 'flex justify-between text-slate-300' }, [
-        createSafeElement('span', { class: 'text-slate-400' }, '累積里程:'),
-        createSafeElement('span', { class: 'font-mono font-semibold' }, distStr)
+      createSafeElement('div', { class: 'flex justify-between items-center text-[#A4ABB8]' }, [
+        createSafeElement('span', { class: 'telemetry-label' }, '累積里程'),
+        createSafeElement('span', { class: 'telemetry-num text-[#F5F6F8] font-semibold' }, distStr)
       ]),
       shoutActions
     ].filter(Boolean));
@@ -271,7 +285,7 @@ class MapRenderer {
     if (!this.map || !runnerData || runnerData.lat == null || runnerData.lng == null) return;
 
     const pos = new google.maps.LatLng(runnerData.lat, runnerData.lng);
-    const color = runnerData.color || '#05D5A4';
+    const color = runnerData.color || '#FF5E1A';
     const avatar = runnerData.avatar || '🏃‍♂️';
     const isOnline = runnerData.isOnline !== false;
 
@@ -290,7 +304,7 @@ class MapRenderer {
         path: [pos],
         geodesic: true,
         strokeColor: color,
-        strokeOpacity: 0.85,
+        strokeOpacity: 0.9,
         strokeWeight: 4,
         map: this.map
       });
@@ -310,7 +324,7 @@ class MapRenderer {
       if (isSelf && runnerData.accuracy) {
         accuracyCircle = new google.maps.Circle({
           strokeColor: color,
-          strokeOpacity: 0.5,
+          strokeOpacity: 0.45,
           strokeWeight: 1,
           fillColor: color,
           fillOpacity: 0.1,
@@ -339,7 +353,6 @@ class MapRenderer {
         }
       }
 
-      // 若當前跑友頭頂正有語音泡泡，隨跑友座標即時更新位置
       if (runnerObj.shoutOverlay) {
         runnerObj.shoutOverlay.setPosition(pos);
       }
@@ -350,16 +363,12 @@ class MapRenderer {
 
   /**
    * 在跑友地圖標記上方顯示動態氣泡 (Speech Bubble)
-   * @param {string} runnerId 
-   * @param {string} text 喊話內容
-   * @param {string} avatar 跑友圖示
    */
-  showShoutBubble(runnerId, text, avatar = '🏃') {
+  showShoutBubble(runnerId, text, avatar = '🏃‍♂️') {
     if (!this.map || !window.google || !window.google.maps) return;
     const runnerObj = this.runners.get(runnerId);
     if (!runnerObj || !runnerObj.lastPos) return;
 
-    // 清除該跑友先前的泡泡
     if (runnerObj.shoutTimer) {
       clearTimeout(runnerObj.shoutTimer);
       runnerObj.shoutTimer = null;
@@ -369,7 +378,6 @@ class MapRenderer {
       runnerObj.shoutOverlay = null;
     }
 
-    // 建立 Google Maps 自訂 Overlay 類別 (若尚未定義)
     if (!this.ShoutOverlayClass) {
       this.ShoutOverlayClass = class extends google.maps.OverlayView {
         constructor(position, contentNode, mapInstance) {
@@ -396,7 +404,7 @@ class MapRenderer {
           const point = overlayProjection.fromLatLngToDivPixel(this.position);
           if (point) {
             this.div.style.left = point.x + 'px';
-            this.div.style.top = (point.y - 60) + 'px';
+            this.div.style.top = (point.y - 58) + 'px';
           }
         }
 
@@ -414,16 +422,14 @@ class MapRenderer {
       };
     }
 
-    // 建立安全泡泡 DOM 結構
     const bubbleEl = createSafeElement('div', { class: 'runner-shout-bubble' }, [
-      createSafeElement('span', { class: 'text-sm' }, avatar || '🏃'),
-      createSafeElement('span', { class: 'truncate max-w-[160px]' }, text)
+      createSvgIcon('ic-megaphone', 'w-3.5 h-3.5 text-[#FF5E1A]'),
+      createSafeElement('span', { class: 'truncate max-w-[165px]' }, text)
     ]);
 
     const overlay = new this.ShoutOverlayClass(runnerObj.lastPos, bubbleEl, this.map);
     runnerObj.shoutOverlay = overlay;
 
-    // 6 秒後自動淡出移除
     runnerObj.shoutTimer = setTimeout(() => {
       if (runnerObj.shoutOverlay) {
         runnerObj.shoutOverlay.setMap(null);
@@ -446,10 +452,6 @@ class MapRenderer {
     }
   }
 
-  /**
-   * 清除所有跑友標記 (例如切換小隊房間時)
-   * @param {boolean} keepSelf 是否保留自身標記
-   */
   clearAllRunners(keepSelf = false) {
     this.runners.forEach((runnerObj, id) => {
       if (keepSelf && id === this.selfRunnerId) return;
@@ -469,10 +471,6 @@ class MapRenderer {
     if (zoom) this.map.setZoom(zoom);
   }
 
-  /**
-   * 聚焦特定跑友至地圖正中央，並彈出資訊視窗與跳動提示
-   * @param {string} runnerId 
-   */
   focusRunner(runnerId) {
     if (!this.map) return false;
     const runnerObj = this.runners.get(runnerId);
@@ -481,18 +479,15 @@ class MapRenderer {
     const pos = runnerObj.marker.getPosition();
     if (!pos) return false;
 
-    // 平滑移至中央
     this.map.panTo(pos);
     this.map.setZoom(17);
 
-    // 跳出該隊友的即時資訊氣泡 (InfoWindow)
     if (runnerObj.infoWindow) {
       if (this.activeInfoWindow) this.activeInfoWindow.close();
       runnerObj.infoWindow.open(this.map, runnerObj.marker);
       this.activeInfoWindow = runnerObj.infoWindow;
     }
 
-    // 觸發標記短暫跳動動畫 (Bounce)
     if (runnerObj.marker.setAnimation) {
       runnerObj.marker.setAnimation(google.maps.Animation.BOUNCE);
       setTimeout(() => {

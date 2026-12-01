@@ -18,6 +18,34 @@
               ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
             }
           }
+        },
+        "messages": {
+          ".indexOn": ["localTimestamp"],
+          "$msgId": {
+            ".write": "auth != null && !data.exists() && newData.child('senderId').val() === auth.uid",
+            ".validate": "newData.hasChildren(['id', 'senderId', 'senderName', 'text', 'type', 'localTimestamp'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 64"
+            },
+            "senderId": {
+              ".validate": "newData.isString() && newData.val() === auth.uid"
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "senderColor": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 16)"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+            },
+            "type": {
+              ".validate": "newData.val() === 'chat' || newData.val() === 'shout' || newData.val() === 'system'"
+            },
+            "localTimestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
         }
       }
     }
